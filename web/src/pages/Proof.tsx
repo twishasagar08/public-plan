@@ -29,9 +29,6 @@ export default function Proof() {
     const ctx = gsap.context(() => {
       gsap.utils.toArray<HTMLElement>(".test").forEach((row) =>
         gsap.fromTo(row, { "--fill": 0 }, { "--fill": 1, ease: "none", scrollTrigger: { trigger: row, start: "top 88%", end: "top 62%", scrub: true } }));
-      const o = { v: 0 }, el = document.querySelector<HTMLElement>(".passed b");
-      gsap.to(o, { v: TESTS.length, ease: "none", onUpdate: () => el && (el.textContent = String(Math.round(o.v))),
-        scrollTrigger: { trigger: ".tests", start: "top 80%", end: "bottom 70%", scrub: true } });
     });
     return () => ctx.revert();
   }, []);
@@ -46,7 +43,7 @@ export default function Proof() {
         </p>
 
         <div className="tests panel">
-          <div className="passed"><b>0</b><span className="label">of {TESTS.length} tests pass · forge, Base fork</span></div>
+          <div className="passed"><b>{TESTS.length}</b><span className="label">of {TESTS.length} tests pass · forge, Base fork</span></div>
           {TESTS.map(([name, what, gas]) => (
             <div className="test" key={name}>
               <span className="mark" aria-label="passed" />

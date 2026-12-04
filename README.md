@@ -35,7 +35,7 @@ What the plan contract checks, in order, before anything moves:
 5. The plan is not finished.
 6. The next tranche time has passed.
 
-The limit price is then enforced by Uniswap itself: the swap's minimum output, or the auction's floor.
+The limit price is checked on the way out too. After a swap, the plan measures the ETH that came back into the account and reverts if the price was below the limit. An auction's floor price is the limit price.
 
 **The accidental part:** Bloxchain's timelock was built to delay admin changes. Here it serves as the legal cooling-off. The only way to change the plan is to replace the broadcaster, and Bloxchain allows that only after the timelock expires. The founder can propose a new plan at any time, but holders see it on the page for a full day before it can act.
 
@@ -70,7 +70,6 @@ npm run settle              # settle a finished auction
 cd web && npm install && npm run dev
 ```
 
-On Base, `.github/workflows/agent.yml` runs `tick` every hour, so the agent sells on its own.
 
 ## Real life
 
