@@ -41,7 +41,7 @@
 .figures b { display: block; font: 800 clamp(2rem, 4vw, 3.4rem)/1.05 var(--display); font-stretch: 120%; letter-spacing: -0.03em; margin-bottom: 6px; }
 .figures b.mint { color: var(--mint); } .figures b.pink { color: var(--pink); }
 .sched { display: flex; gap: 10px; align-items: flex-end; height: 150px; border-top: 1px solid var(--line); padding-top: 20px; }
-.sched .bar { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+.sched .bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
 .sched .bar i { display: block; height: 100%; transform-origin: bottom; border-radius: 3px 3px 0 0; background: rgba(255, 255, 255, 0.06); }
 .sched .bar.swap i { background: linear-gradient(180deg, #ff6fbd, var(--pink)); box-shadow: 0 0 24px -4px var(--pink-glow); }
 .sched .bar.auction i { background: repeating-linear-gradient(135deg, rgba(255, 63, 164, 0.75) 0 6px, rgba(255, 63, 164, 0.3) 6px 12px); }
@@ -58,4 +58,14 @@
   .hero-copy { bottom: 28px; }
   .story .pin { align-items: flex-end; padding-bottom: 4vh; }
   .story .pin.side-right { justify-content: flex-start; }
+}
+.sched-key { display: none; }
+@media (max-width: 720px) {
+  .sched { gap: 5px; }
+  .sched .bar .label { display: none; }
+  .sched-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 14px; font: 600 0.66rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .sched-key span::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 2px; vertical-align: -1px; background: rgba(255, 255, 255, 0.12); }
+  .sched-key .swap::before { background: var(--pink); }
+  .sched-key .auction::before { background: repeating-linear-gradient(135deg, rgba(255, 63, 164, 0.8) 0 3px, rgba(255, 63, 164, 0.3) 3px 6px); }
+  .sched-key .next::before { background: transparent; box-shadow: inset 0 0 0 1px var(--brass); }
 }

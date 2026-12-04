@@ -25,7 +25,7 @@ const MOVES: { id: Attempt | null; who: string; what: string; test: string }[] =
 function explain(m: (typeof MOVES)[number], a: Answer | undefined, d: PlanData) {
   if (m.id === null && m.test.includes("Swap")) {
     const last = d.sales.at(-1);
-    return { refused: false, says: last ? `Tranche ${last.index + 1}: TrancheSwapped / TrancheAuctioned` : "the first tranche is due " + when(d.nextAt), note: "Allowed: this is the plan. Every such sale is on the Plan page with its reason." };
+    return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: "Allowed: this is the plan. Every such sale is on the Plan page with its reason." };
   }
   if (m.id === null) return { refused: true, says: 'OffPlan("below limit price")', note: "A real swap is needed to show this one, so it is proved by a fork test instead." };
   if (!a) return { refused: true, says: "asking Base…", note: "" };

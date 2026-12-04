@@ -135,6 +135,7 @@ export default function Home() {
                   );
                 })}
               </div>
+              <div className="sched-key" aria-hidden="true"><span className="swap">swap</span><span className="auction">auction</span><span className="next">next</span><span className="later">locked</span></div>
             </div>
           )}
 
