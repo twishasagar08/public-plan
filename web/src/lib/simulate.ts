@@ -1,0 +1,79 @@
+// Tries each off-plan move against the deployed contracts with eth_call: nothing is signed or sent, but the answer
+// is the contracts' own, from the chain as it is right now.
+import { decodeErrorResult, encodeAbiParameters, encodeFunctionData, keccak256, parseAbi, toHex, type Address, type Hex, type PublicClient } from "viem";
+import type { PlanData } from "./planData";
+
+const abi = parseAbi([
+  "struct TxParams { address requester; address target; uint256 value; uint256 gasLimit; bytes32 operationType; bytes4 executionSelector; bytes executionParams; }",
+  "struct MetaTxParams { uint256 chainId; uint256 nonce; address handlerContract; bytes4 handlerSelector; uint8 action; uint256 deadline; uint256 maxGasPrice; address signer; }",
+  "struct PaymentDetails { address recipient; uint256 nativeTokenAmount; address erc20TokenAddress; uint256 erc20TokenAmount; }",
+  "struct TxRecord { uint256 txId; uint256 releaseTime; uint8 status; TxParams params; bytes32 message; bytes32 resultHash; PaymentDetails payment; }",
+  "struct MetaTransaction { TxRecord txRecord; MetaTxParams params; bytes32 message; bytes signature; bytes data; }",
+  "function sellBySwap(MetaTransaction metaTx, address router, bytes routerData, string reason)",
+  "function requestAndApproveExecution(MetaTransaction metaTx) returns (uint256)",
+  "function updateBroadcasterDelayedApproval(uint256 txId)",
+  "function executeWithTimeLock(address target, uint256 value, bytes4 functionSelector, bytes params, uint256 gasLimit, bytes32 operationType) returns (uint256)",
+  "error BeforeReleaseTime(uint256 releaseTime, uint256 currentTime)",
+  "error OffPlan(string why)",
+  "error NoPermission(address caller)",
+]);
+const SWAP_ROUTER = "0x2626664c2603336E57B271c5C0b26F421741e481" as Address;
+const ERC20_TRANSFER = "0xa9059cbb" as Hex;
+const ZERO = "0x0000000000000000000000000000000000000000" as Address;
+
+/** An unsigned meta-transaction shaped like a tranche transfer, so the plan's own checks decide. */
+function tranche(d: PlanData, o: { to?: Address; amount?: bigint; signer?: Address; handlerSelector: Hex }) {
+  return {
+    txRecord: {
+      txId: 0n, releaseTime: 0n, status: 0, message: ("0x" + "0".repeat(64)) as Hex, resultHash: ("0x" + "0".repeat(64)) as Hex,
+      params: {
+        requester: d.plan, target: d.token, value: 0n, gasLimit: 200_000n,
+        operationType: "0x" + "0".repeat(64) as Hex, executionSelector: ERC20_TRANSFER,
+        executionParams: encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [o.to ?? d.plan, o.amount ?? BigInt(d.trancheMax)]),
+      },
+      payment: { recipient: ZERO, nativeTokenAmount: 0n, erc20TokenAddress: ZERO, erc20TokenAmount: 0n },
+    },
+    params: { chainId: BigInt(d.chainId), nonce: 0n, handlerContract: d.account, handlerSelector: o.handlerSelector, action: 6, deadline: 0n, maxGasPrice: 0n, signer: o.signer ?? d.agent },
+    message: ("0x" + "0".repeat(64)) as Hex, signature: "0x" as Hex, data: "0x" as Hex,
+  };
+}
+
+export type Attempt = "early" | "big" | "elsewhere" | "founderRelays" | "founderSigns" | "drain" | "changeNow";
+export type Answer = { refused: boolean; says: string; raw?: Hex };
+
+export async function attempt(client: PublicClient, d: PlanData, which: Attempt): Promise<Answer> {
+  const handlerSelector = encodeFunctionData({ abi, functionName: "requestAndApproveExecution", args: [tranche(d, { handlerSelector: "0x00000000" })] }).slice(0, 10) as Hex;
+  const sell = (m: ReturnType<typeof tranche>) => encodeFunctionData({ abi, functionName: "sellBySwap", args: [m, SWAP_ROUTER, "0x", ""] });
+  const calls: Record<Attempt, { from: Address; to: Address; data: Hex }> = {
+    early: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector })) },
+    big: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, amount: BigInt(d.trancheMax) + 1n })) },
+    elsewhere: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, to: d.owner })) },
+    founderRelays: { from: d.owner, to: d.plan, data: sell(tranche(d, { handlerSelector })) },
+    founderSigns: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, signer: d.owner })) },
+    // the founder asks the account, as its owner, to move every token to themselves
+    drain: { from: d.owner, to: d.account, data: encodeFunctionData({ abi, functionName: "executeWithTimeLock", args: [
+      d.token, 0n, ERC20_TRANSFER, encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [d.owner, BigInt(d.balances.token)]), 200_000n, keccak256(toHex("ERC20_TRANSFER"))] }) },
+    changeNow: { from: d.owner, to: d.account, data: encodeFunctionData({ abi, functionName: "updateBroadcasterDelayedApproval", args: [BigInt(d.changes.find((c) => c.status === "pending")?.txId ?? 0)] }) },
+  };
+  try {
+    await client.call({ account: calls[which].from, to: calls[which].to, data: calls[which].data });
+    return { refused: false, says: "the call would go through" };
+  } catch (e) {
+    const raw = findData(e);
+    if (!raw) return { refused: true, says: (e as Error).message.split("\n")[0] };
+    try {
+      const r = decodeErrorResult({ abi, data: raw });
+      return { refused: true, says: `${r.errorName}(${r.args?.map((a) => (typeof a === "string" ? JSON.stringify(a) : String(a))).join(", ") ?? ""})`, raw };
+    } catch {
+      return { refused: true, says: `reverted with ${raw.slice(0, 10)}`, raw };
+    }
+  }
+}
+
+function findData(e: unknown): Hex | undefined {
+  for (let x = e as { data?: unknown; cause?: unknown } | undefined; x; x = x.cause as typeof x) {
+    if (typeof x.data === "string" && x.data.startsWith("0x")) return x.data as Hex;
+    if (x.data && typeof (x.data as { data?: unknown }).data === "string") return (x.data as { data: Hex }).data;
+  }
+  return undefined;
+}

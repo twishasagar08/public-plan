@@ -1,0 +1,122 @@
+{
+  "source": "recorded",
+  "label": "Recorded from a Base mainnet fork, 4 Dec 2026",
+  "chainId": 8453,
+  "plan": "0x413eB0540F39A5aa7E7Bf8F75d3E90aDE2E11336",
+  "account": "0x07c43e75b1038Fce357cfBE9952f53EC6c4572C5",
+  "token": "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed",
+  "symbol": "DEGEN",
+  "agent": "0xb209E4ABD3eE42d89A357e8216d6d1c6623dD6E9",
+  "owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "broadcaster": "0x413eB0540F39A5aa7E7Bf8F75d3E90aDE2E11336",
+  "start": 1796407342,
+  "interval": 3600,
+  "tranches": 4,
+  "sold": 3,
+  "trancheMax": "665771117812591728177082",
+  "minPriceWad": "300000000000",
+  "nextAt": 1796418210,
+  "coolingOffSec": 86400,
+  "balances": {
+    "token": "1264875568958516789687601",
+    "eth": "19999999999999999",
+    "weth": "498237618587505145"
+  },
+  "sales": [
+    {
+      "index": 0,
+      "kind": "swap",
+      "amount": "665771117812591728177082",
+      "proceeds": "249425884336191044",
+      "unsold": "0",
+      "auction": null,
+      "endBlock": null,
+      "reason": "Selling by swap because the current market quote is above the limit price and the 0.12% price impact is well within the 1.50% tolerance, ensuring a quick and efficient sale for token holders.",
+      "tx": "0x3b8fd438052efbc77989e1ce85b4d82079c2d085d66ded398c356419336d8c08",
+      "settleTx": null,
+      "time": 1796407372
+    },
+    {
+      "index": 1,
+      "kind": "auction",
+      "amount": "665771117812591728177082",
+      "proceeds": "19999999999999999",
+      "unsold": "599104451145925061510518",
+      "auction": "0x1b0bd2F77660531CF9827B0F5FFD00D8f029Ba5D",
+      "endBlock": 66086096,
+      "reason": "Selling by auction: a swap would move the price 0.12%, so buyers bid over about 42 minutes, never below the limit price.",
+      "tx": "0xc4ddecf0d73336b11182a63841066e0f3e4cdeb874af46a70e80416ccee1c05d",
+      "settleTx": "0xd3e564197cd01f9234b86fd325065486c6dbb84da3e2cd0daadae8dd4b7ef598",
+      "time": 1796410982
+    },
+    {
+      "index": 2,
+      "kind": "swap",
+      "amount": "665771117812591728177082",
+      "proceeds": "248811734251314101",
+      "unsold": "0",
+      "auction": null,
+      "endBlock": null,
+      "reason": "Selling by swap because the price impact is only 0.12%, well below the 1.50% tolerance, and it allows us to complete the tranche quickly and efficiently.",
+      "tx": "0xa5c8a49136e6be23ef9c35c1b5e0d301fb35b8acf2cbc5d5f7f5b6ef219c6198",
+      "settleTx": null,
+      "time": 1796414610
+    }
+  ],
+  "changes": [
+    {
+      "txId": 3,
+      "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+      "to": "0x413eB0540F39A5aa7E7Bf8F75d3E90aDE2E11336",
+      "requestedAt": 1796407353,
+      "releaseAt": 1796493753,
+      "status": "completed",
+      "resolvedAt": 1796407354,
+      "adoption": true,
+      "tx": "0x357dffbca6869b1a7a69542328ec2f2fdb9786053896455a029b9c3a8cb1e735"
+    },
+    {
+      "txId": 7,
+      "from": "0x413eB0540F39A5aa7E7Bf8F75d3E90aDE2E11336",
+      "to": "0xB7958D52abF3610ABB3E2CDf2ed45897a4B2b21b",
+      "requestedAt": 1796414611,
+      "releaseAt": 1796501011,
+      "status": "pending",
+      "resolvedAt": null,
+      "adoption": false,
+      "tx": "0x1c18c48fa5e0f190a470d6a1b7927aeec13d59776b1162c37cf7118c8d45f212"
+    }
+  ],
+  "now": 1796414611,
+  "block": 66087452,
+  "attempts": {
+    "early": {
+      "refused": true,
+      "says": "OffPlan(\"too early\")"
+    },
+    "big": {
+      "refused": true,
+      "says": "OffPlan(\"tranche too big\")"
+    },
+    "elsewhere": {
+      "refused": true,
+      "says": "OffPlan(\"tranche must come to the plan\")"
+    },
+    "founderRelays": {
+      "refused": true,
+      "says": "OffPlan(\"only the agent\")"
+    },
+    "founderSigns": {
+      "refused": true,
+      "says": "OffPlan(\"not signed by the agent\")"
+    },
+    "drain": {
+      "refused": true,
+      "says": "NoPermission(\"0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266\")"
+    },
+    "changeNow": {
+      "refused": true,
+      "says": "BeforeReleaseTime(1796501011, 1796414611)"
+    }
+  }
+}

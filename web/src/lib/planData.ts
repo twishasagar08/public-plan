@@ -86,6 +86,8 @@ export type PlanData = {
   changes: Change[];
   now: number;
   block: number;
+  rpc?: string; // set when read live, so pages can ask the chain more questions
+  attempts?: Record<string, { refused: boolean; says: string }>; // recorded answers to off-plan moves
 };
 
 export function baseClient(rpc = "https://mainnet.base.org"): PublicClient {
