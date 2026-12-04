@@ -7,3 +7,4 @@ broadcast/
 node_modules/
 dist/
 .DS_Store
+deployments/fork.json
