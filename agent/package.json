@@ -1,0 +1,18 @@
+{
+  "name": "public-plan-agent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "status": "tsx --env-file-if-exists=.env src/cli.ts status",
+    "tick": "tsx --env-file-if-exists=.env src/cli.ts tick",
+    "settle": "tsx --env-file-if-exists=.env src/cli.ts settle",
+    "watch": "tsx --env-file-if-exists=.env src/cli.ts watch",
+    "test": "tsx --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "viem": "^2.58.10"
+  }
+}
