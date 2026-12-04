@@ -4,10 +4,11 @@ import { privateKeyToAccount } from "viem/accounts";
 import { base } from "viem/chains";
 import { ROOT, type Config } from "./config.js";
 
-const artifact = (path: string) => JSON.parse(readFileSync(`${ROOT}contracts/out/${path}`, "utf8")).abi as Abi;
+// ABIs are exported from contracts/out by `npm run abi`, so the agent runs without compiling Solidity
+const abi = (name: string) => JSON.parse(readFileSync(`${ROOT}agent/abi/${name}.json`, "utf8")) as Abi;
 
-export const planAbi = artifact("PublicPlan.sol/PublicPlan.json");
-export const accountAbi = artifact("IBloxAccount.sol/IBloxAccount.json");
+export const planAbi = abi("PublicPlan");
+export const accountAbi = abi("IBloxAccount");
 
 export function connect(cfg: Config) {
   const transport = http(cfg.rpc);

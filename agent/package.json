@@ -7,7 +7,8 @@
     "tick": "tsx --env-file-if-exists=.env src/cli.ts tick",
     "settle": "tsx --env-file-if-exists=.env src/cli.ts settle",
     "watch": "tsx --env-file-if-exists=.env src/cli.ts watch",
-    "test": "tsx --test src/*.test.ts"
+    "test": "tsx --test src/*.test.ts",
+    "abi": "node -e \"for (const [f, n] of [['PublicPlan.sol/PublicPlan', 'PublicPlan'], ['IBloxAccount.sol/IBloxAccount', 'IBloxAccount']]) require('fs').writeFileSync('abi/' + n + '.json', JSON.stringify(require('../contracts/out/' + f + '.json').abi, null, 1))\""
   },
   "dependencies": {
     "@types/node": "^26.6.11",
