@@ -25,11 +25,18 @@ export async function chat(prompt: string): Promise<string> {
   const res = await fetch(`${p.url}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], max_tokens: 600, temperature: 0.2 }),
+    body: JSON.stringify({
+      model,
+      messages: [{ role: "user", content: prompt }],
+      max_tokens: 1500,
+      temperature: 0.2,
+      ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}), // keep reasoning from eating the answer
+    }),
     signal: AbortSignal.timeout(30_000),
   });
   if (!res.ok) throw new Error(`${name} ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const text: string = (await res.json()).choices?.[0]?.message?.content ?? "";
+  if (!text.trim()) throw new Error(`${name} returned an empty answer`);
   mkdirSync(CACHE, { recursive: true });
   writeFileSync(file, JSON.stringify({ provider: name, model, prompt, text }, null, 2));
   return text;
