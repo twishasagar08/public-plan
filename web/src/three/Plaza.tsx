@@ -276,6 +276,7 @@ function Scene({ onHud }: { onHud: (h: Hud) => void }) {
     const tgt = new THREE.Vector3().fromArray(CAMS[i][1]).lerp(new THREE.Vector3().fromArray(CAMS[i + 1][1]), m > 0.001 ? f : 0);
     const portrait = size.width / size.height < 0.9 ? 1.75 : 1;
     pos.sub(tgt).multiplyScalar(portrait).add(tgt);
+    if (portrait > 1) { tgt.y -= 3; pos.y -= 3; } // lift the scene above the copy on tall screens
     pos.x += Math.sin(u.uTime.value * 0.07) * 0.6 + s.px * 0.5;
     pos.y += s.py * 0.3;
     camera.position.lerp(pos, e * 0.8);

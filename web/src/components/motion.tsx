@@ -101,6 +101,7 @@ export function Gnomon() {
     let x = innerWidth / 2, y = innerHeight / 2, sx = x, sy = y, raf = 0;
     const move = (e: PointerEvent) => {
       x = e.clientX; y = e.clientY;
+      r.classList.add("seen");
       const t = (e.target as HTMLElement).closest<HTMLElement>("a,button,[data-cursor]");
       r.classList.toggle("over", !!t);
       label.textContent = t?.dataset.cursor ?? "";
