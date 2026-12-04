@@ -1,7 +1,7 @@
 // Tries each off-plan move against the deployed contracts with eth_call: nothing is signed or sent, but the answer
 // is the contracts' own, from the chain as it is right now.
 import { decodeErrorResult, encodeAbiParameters, encodeFunctionData, keccak256, parseAbi, toHex, type Address, type Hex, type PublicClient } from "viem";
-import type { PlanData } from "./planData";
+import type { PlanData } from "./planData.js";
 
 const abi = parseAbi([
   "struct TxParams { address requester; address target; uint256 value; uint256 gasLimit; bytes32 operationType; bytes4 executionSelector; bytes executionParams; }",
