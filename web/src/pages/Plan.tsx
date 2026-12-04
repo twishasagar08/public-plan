@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Rake } from "../components/motion";
+import { Unlock } from "../components/motion";
 import { duration, eth, price, short, tokens, when } from "../lib/format";
 import type { Change, PlanData, Sale } from "../lib/planData";
 import { useClock, usePlan } from "../lib/usePlan";
@@ -19,48 +19,45 @@ const sold = (s: Sale) => BigInt(s.amount) - BigInt(s.unsold ?? "0");
 /** ETH per token actually received, as a wad. */
 const salePrice = (s: Sale) => (s.proceeds && sold(s) > 0n ? (BigInt(s.proceeds) * 10n ** 18n) / sold(s) : null);
 
-/* The sundial: tranches are hour marks on a half dial, the gnomon's shadow is the plan's own clock. */
+/* The time lock: each tranche is a bolt segment round the dial, lit pink when sold; the brass hand is the plan's clock. */
 function Dial({ d, now, pick, onPick }: { d: PlanData; now: number; pick: number; onPick: (i: number) => void }) {
-  const R = 210, cx = 250, cy = 250, n = d.tranches;
-  const at = (k: number, r = R) => {
-    const a = Math.PI - (Math.PI * (k + 0.5)) / n; // left to right over the top
-    return [cx + Math.cos(a) * r, cy - Math.sin(a) * r];
+  const n = d.tranches, R = 150, gap = n > 12 ? 1.5 : 4;
+  const span = d.interval * n, t = Math.min(1, Math.max(0, (now - d.start) / span));
+  const pt = (deg: number, r: number) => [200 + Math.sin((deg * Math.PI) / 180) * r, 200 - Math.cos((deg * Math.PI) / 180) * r];
+  const arc = (a0: number, a1: number, r: number) => {
+    const [x0, y0] = pt(a0, r), [x1, y1] = pt(a1, r);
+    return `M ${x0} ${y0} A ${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1} ${y1}`;
   };
-  const span = d.interval * n;
-  const t = Math.min(1, Math.max(0, (now - d.start) / span));
-  const sa = Math.PI - Math.PI * t;
-  const tip = [cx + Math.cos(sa) * (R + 18), cy - Math.sin(sa) * (R + 18)];
+  const due = d.nextAt - now;
   return (
-    <svg className="dial" viewBox="0 0 500 290" role="img" aria-label={`Sundial of the plan: ${d.sold} of ${n} tranches sold`}>
+    <svg className="dial" viewBox="0 0 400 400" role="img" aria-label={`Time lock of the plan: ${d.sold} of ${n} tranches sold`}>
       <defs>
-        <radialGradient id="face" cx="50%" cy="100%" r="80%">
-          <stop offset="0" stopColor="#f6e3bf" />
-          <stop offset="1" stopColor="#d9b47e" />
-        </radialGradient>
+        <radialGradient id="dl-face" cx="45%" cy="35%" r="70%"><stop offset="0" stopColor="#1b202b" /><stop offset="1" stopColor="#07090e" /></radialGradient>
+        <filter id="dl-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" /></filter>
       </defs>
-      <path d={`M ${cx - R - 30} ${cy} A ${R + 30} ${R + 30} 0 0 1 ${cx + R + 30} ${cy} Z`} fill="url(#face)" stroke="var(--line-strong)" />
-      <path d={`M ${cx - R + 34} ${cy} A ${R - 34} ${R - 34} 0 0 1 ${cx + R - 34} ${cy}`} fill="none" stroke="var(--line)" strokeDasharray="2 6" />
-      {/* the shadow sweeps from the start of the plan to its end */}
-      <path d={`M ${cx} ${cy} L ${tip[0]} ${tip[1]}`} stroke="var(--shadow)" strokeWidth="9" strokeLinecap="round" opacity="0.75" className="shadow-hand" />
-      <path d={`M ${cx} ${cy} L ${cx} ${cy - 70}`} stroke="var(--ink)" strokeWidth="5" />
+      <circle cx="200" cy="200" r="190" fill="url(#dl-face)" stroke="rgba(255,255,255,.1)" />
+      {Array.from({ length: 120 }, (_, i) => {
+        const [x0, y0] = pt(i * 3, 178), [x1, y1] = pt(i * 3, i % 10 === 0 ? 168 : 173);
+        return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke="rgba(245,194,107,.35)" strokeWidth={i % 10 === 0 ? 1.4 : 0.8} />;
+      })}
       {Array.from({ length: n }, (_, i) => {
         const s = d.sales.find((x) => x.index === i);
-        const [x, y] = at(i), [lx, ly] = at(i, R - 62);
+        const a0 = (360 / n) * i + gap / 2, a1 = (360 / n) * (i + 1) - gap / 2;
         const next = !s && i === d.sold;
+        const cls = `seg ${s ? s.kind : next ? "next" : "later"} ${pick === i ? "picked" : ""}`;
         return (
-          <g key={i} className={`mark ${s ? s.kind : next ? "next" : "later"} ${pick === i ? "picked" : ""}`} onClick={() => s && onPick(i)}
-            data-cursor={s ? (s.kind === "swap" ? "sold by swap" : "sold by auction") : next ? "next tranche" : "later"} role={s ? "button" : undefined}
-            aria-label={s ? `Tranche ${i + 1}, sold by ${s.kind}` : `Tranche ${i + 1}, not sold yet`} tabIndex={s ? 0 : undefined}
+          <g key={i} className={cls} onClick={() => s && onPick(i)} role={s ? "button" : undefined} tabIndex={s ? 0 : undefined}
+            aria-label={s ? `Tranche ${i + 1}, sold by ${s.kind}` : `Tranche ${i + 1}, not sold yet`}
+            data-cursor={s ? (s.kind === "swap" ? "sold by swap" : "sold by auction") : next ? "next tranche" : "locked"}
             onKeyDown={(e) => e.key === "Enter" && s && onPick(i)}>
-            <circle cx={x} cy={y} r={pick === i ? 25 : 20} />
-            <text x={x} y={y + 5} textAnchor="middle">{["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"][i] ?? i + 1}</text>
-            <text x={lx} y={ly + 4} textAnchor="middle" className="cap">{s ? s.kind : next ? "next" : ""}</text>
+            {s && <path d={arc(a0, a1, R)} className="glow" filter="url(#dl-glow)" />}
+            <path d={arc(a0, a1, R)} className="track" />
           </g>
         );
       })}
-      <line x1="10" y1={cy} x2="490" y2={cy} stroke="var(--line-strong)" />
-      <text x="20" y={cy + 24} className="cap">{when(d.start)}</text>
-      <text x="480" y={cy + 24} className="cap" textAnchor="end">{when(d.start + span)}</text>
+      <line x1={pt(t * 360, 92)[0]} y1={pt(t * 360, 92)[1]} x2={pt(t * 360, 150)[0]} y2={pt(t * 360, 150)[1]} stroke="#f5c26b" strokeWidth="3" strokeLinecap="round" className="hand" />
+      <text x="200" y="212" textAnchor="middle" className="big">{d.sold}<tspan className="of"> / {n}</tspan></text>
+      <text x="200" y="240" textAnchor="middle" className="cap">{d.sold >= n ? "plan finished" : due > 0 ? `next in ${duration(due)}` : "next tranche due"}</text>
     </svg>
   );
 }
@@ -69,7 +66,7 @@ function SaleCard({ d, s }: { d: PlanData; s: Sale }) {
   const p = salePrice(s), limit = BigInt(d.minPriceWad);
   const over = p ? Number(p) / Number(limit) : 0;
   return (
-    <article className="sale slab reveal" key={s.index}>
+    <article className="sale panel reveal" key={s.index}>
       <header>
         <span className={`venue ${s.kind}`}>{s.kind === "swap" ? "Uniswap swap" : "Uniswap CCA auction"}</span>
         <span className="label">tranche {s.index + 1} of {d.tranches}</span>
@@ -81,7 +78,7 @@ function SaleCard({ d, s }: { d: PlanData; s: Sale }) {
       </blockquote>
       <dl>
         <div><dt className="label">Offered</dt><dd>{tokens(s.amount)} {d.symbol}</dd></div>
-        <div><dt className="label">Received</dt><dd>{s.proceeds ? `${eth(s.proceeds)} ETH` : "auction running"}</dd></div>
+        <div><dt className="label">Received</dt><dd className="mint">{s.proceeds ? `${eth(s.proceeds)} ETH` : "auction running"}</dd></div>
         {s.kind === "auction" && <div><dt className="label">Unsold, returned</dt><dd>{s.unsold ? `${tokens(s.unsold)} ${d.symbol}` : "after it ends"}</dd></div>}
         <div><dt className="label">Price vs limit</dt><dd>{p ? `${price(p)} (${over.toFixed(2)}× the limit)` : "pending"}</dd></div>
       </dl>
@@ -97,7 +94,7 @@ function SaleCard({ d, s }: { d: PlanData; s: Sale }) {
 function ChangeRow({ d, c, now }: { d: PlanData; c: Change; now: number }) {
   if (c.adoption) {
     return (
-      <div className="change done slab reveal">
+      <div className="change done panel reveal">
         <span className="label">setup</span>
         <h3>The account adopted this plan</h3>
         <p className="muted">
@@ -112,7 +109,7 @@ function ChangeRow({ d, c, now }: { d: PlanData; c: Change; now: number }) {
   const k = c.status === "pending" ? Math.min(1, Math.max(0, 1 - left / total)) : 1;
   const r = 34, L = Math.PI * r;
   return (
-    <div className={`change ${c.status} slab reveal`}>
+    <div className={`change ${c.status} panel reveal`}>
       <svg viewBox="0 0 80 46" className="arc" aria-hidden="true">
         <path d="M 6 40 A 34 34 0 0 1 74 40" fill="none" stroke="var(--line)" strokeWidth="6" />
         <path d="M 6 40 A 34 34 0 0 1 74 40" fill="none" stroke="var(--shadow)" strokeWidth="6" strokeDasharray={`${k * L} ${L}`} />
@@ -145,7 +142,7 @@ export default function Plan() {
         <div className="plan-head">
           <div>
             <span className={`chip ${d.source}`}><span className="dot" />{d.label}</span>
-            <Rake text="A founder's sale, readable by anyone" />
+            <Unlock text="A founder's sale, readable by anyone" />
             <p className="lede muted">
               {short(d.owner)} put {d.symbol} in a Bloxchain account and gave it one plan: {d.tranches} tranches, one every{" "}
               {duration(d.interval)}, never below {price(d.minPriceWad)} {d.symbol}. An agent picks how each tranche sells. The account refuses anything else.
@@ -153,18 +150,18 @@ export default function Plan() {
           </div>
           <div className="stats">
             <div><span className="label">Tranches sold</span><b>{d.sold}<small> / {d.tranches}</small></b></div>
-            <div><span className="label">ETH raised</span><b>{eth(raised(d), 3)}</b></div>
+            <div><span className="label">ETH raised</span><b className="mint">{eth(raised(d), 3)}</b></div>
             <div><span className="label">{d.symbol} still held</span><b>{tokens(d.balances.token)}</b></div>
-            <div><span className="label">Next tranche{d.source === "live" ? "" : ", at recording"}</span><b>{d.sold >= d.tranches ? "done" : due > 0 ? duration(due) : "due now"}</b></div>
+            <div><span className="label">Next tranche</span><b className="brass">{d.sold >= d.tranches ? "done" : due > 0 ? duration(due) : "due now"}</b></div>
           </div>
         </div>
 
         <div className="dial-row">
           <Dial d={d} now={now} pick={picked?.index ?? -1} onPick={setPick} />
-          {picked ? <SaleCard d={d} s={picked} /> : <div className="slab muted">No tranche has sold yet. The first one is due {when(d.nextAt)}.</div>}
+          {picked ? <SaleCard d={d} s={picked} /> : <div className="panel muted">No tranche has sold yet. The first one is due {when(d.nextAt)}.</div>}
         </div>
 
-        <div className="terms slab reveal">
+        <div className="terms panel reveal">
           <h2>The terms</h2>
           <dl>
             <div><dt className="label">Token</dt><dd>{d.symbol} <Link d={d} kind="address" id={d.token} /></dd></div>

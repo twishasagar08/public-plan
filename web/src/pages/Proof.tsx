@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import gsap from "gsap";
-import { Rake } from "../components/motion";
+import { Unlock } from "../components/motion";
 import { short } from "../lib/format";
 import { usePlan } from "../lib/usePlan";
 import "./proof.css";
@@ -39,13 +39,13 @@ export default function Proof() {
     <section className="page proof">
       <div className="wrap">
         <span className="label">proof</span>
-        <Rake text="Tested against Base itself" />
+        <Unlock text="Tested against Base itself" />
         <p className="lede muted">
           The contracts are tested on a fork of Base mainnet: the real Bloxchain account factory, the real Uniswap routers and CCA
           factory, and a real token (DEGEN). Every refusal on the How it works page is one of these tests.
         </p>
 
-        <div className="tests slab">
+        <div className="tests panel">
           <div className="passed"><b>0</b><span className="label">of {TESTS.length} tests pass · forge, Base fork</span></div>
           {TESTS.map(([name, what, gas]) => (
             <div className="test" key={name}>
@@ -57,7 +57,7 @@ export default function Proof() {
         </div>
 
         <h2 className="sub reveal">Run it yourself</h2>
-        <pre className="cmd slab reveal">{`git clone ${REPO}
+        <pre className="cmd panel reveal">{`git clone ${REPO}
 cd public-plan/contracts && forge install
 BASE_RPC=https://base-rpc.publicnode.com forge test
 
@@ -66,14 +66,14 @@ cd ../agent && npm install && npm test   # 5 tests for the agent's choices`}</pr
         <h2 className="sub reveal">Where each sponsor's tech does the work</h2>
         <div className="sponsors">
           {SPONSORS.map(([n, b]) => (
-            <div key={n} className="slab reveal"><h3>{n}</h3><p className="muted">{b}</p></div>
+            <div key={n} className="panel reveal"><h3>{n}</h3><p className="muted">{b}</p></div>
           ))}
         </div>
 
         {d && (
           <>
             <h2 className="sub reveal">The run on the Plan page</h2>
-            <div className="slab reveal addrs">
+            <div className="panel reveal addrs">
               <p className="muted">{d.label}. {d.source === "live" ? "Every address links to Basescan." : "These addresses exist on the fork, not on Base itself; the mainnet deployment replaces this run."}</p>
               <dl>
                 <div><dt className="label">Bloxchain account</dt><dd className="addr">{d.account}</dd></div>

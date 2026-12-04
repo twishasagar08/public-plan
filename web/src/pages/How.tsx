@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { Rake } from "../components/motion";
+import { Unlock } from "../components/motion";
 import { when } from "../lib/format";
 import { baseClient, type PlanData } from "../lib/planData";
 import { attempt, type Answer, type Attempt } from "../lib/simulate";
@@ -66,7 +66,7 @@ function Breaker({ d }: { d: PlanData }) {
   }, [i, run, live, d, m.id]);
   const v = explain(m, m.id ? answers[m.id] : undefined, d);
   return (
-    <div className="breaker slab">
+    <div className="breaker panel">
       <div className="moves" role="listbox" aria-label="Choose a move to try">
         {MOVES.map((x, k) => (
           <button key={k} role="option" aria-selected={k === i} className={`move ${k === i ? "on" : ""} ${k === 0 ? "ok" : "no"}`}
@@ -78,15 +78,25 @@ function Breaker({ d }: { d: PlanData }) {
       </div>
       <div className="stage" aria-live="polite">
         <svg viewBox="0 0 420 240" className="court" aria-hidden="true">
-          <rect x="250" y="54" width="120" height="130" fill="rgba(191,227,223,.35)" stroke="var(--vault)" strokeWidth="2" />
+          <defs>
+            <radialGradient id="ct-face" cx="40%" cy="35%" r="75%"><stop offset="0" stopColor="#2b313d" /><stop offset="1" stopColor="#0b0e15" /></radialGradient>
+            <linearGradient id="ct-steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#d7dce4" /><stop offset="0.5" stopColor="#7a8293" /><stop offset="1" stopColor="#2a2f3a" /></linearGradient>
+          </defs>
+          <circle cx="310" cy="120" r="66" fill="none" stroke="rgba(245,194,107,.45)" strokeWidth="1" strokeDasharray="1 4" />
+          <circle cx="310" cy="120" r="58" fill="url(#ct-face)" stroke="url(#ct-steel)" strokeWidth="4" />
+          {Array.from({ length: 8 }, (_, i) => <circle key={i} cx={310 + Math.sin((i * Math.PI) / 4) * 46} cy={120 - Math.cos((i * Math.PI) / 4) * 46} r="3.2" fill={i < 3 ? "#ff3fa4" : "#3b4252"} />)}
+          {[0, 120, 240].map((a) => <rect key={a} x="308.6" y="94" width="2.8" height="26" rx="1.4" fill="url(#ct-steel)" transform={`rotate(${a} 310 120)`} />)}
+          <circle cx="310" cy="120" r="6" fill="url(#ct-steel)" />
           <text x="310" y="210" textAnchor="middle" className="cap">the account</text>
-          <circle cx="66" cy="120" r="16" fill="var(--ink)" />
+          <circle cx="66" cy="120" r="20" fill="#10141d" stroke="rgba(255,255,255,.16)" />
+          <circle cx="61" cy="120" r="5.5" fill="none" stroke="#f5c26b" strokeWidth="2" />
+          <path d="M66.5 120 H78 M74 120 v4 M78 120 v4" stroke="#f5c26b" strokeWidth="2" strokeLinecap="round" />
           <text x="66" y="160" textAnchor="middle" className="cap">{m.who.toLowerCase()}</text>
           <g key={run} className={`stone ${v.refused ? "bounce" : "pass"}`}>
             <rect x="-14" y="-14" width="28" height="28" transform="rotate(45)" />
           </g>
           {!v.refused && <circle key={`f${run}`} cx="400" cy="120" r="10" className="splash" />}
-          {v.refused && <rect key={`b${run}`} x="248" y="52" width="124" height="134" className="flash" />}
+          {v.refused && <circle key={`b${run}`} cx="310" cy="120" r="60" className="flash" />}
         </svg>
         <div className={`verdict ${v.refused ? "no" : "ok"}`} key={`v${run}-${v.says}`}>
           <span className="label">
@@ -116,7 +126,7 @@ export default function How() {
     <section className="page how">
       <div className="wrap">
         <span className="label">how it works</span>
-        <Rake text="One kind of sale, and nothing else" />
+        <Unlock text="One kind of sale, and nothing else" />
         <p className="lede muted">
           The account does not trust the agent, and it does not trust the founder. It trusts a plan contract that can only move one
           tranche at a time, to Uniswap, on schedule. Try to break it.
@@ -126,7 +136,7 @@ export default function How() {
         <h2 className="sub reveal">The parts</h2>
         <div className="parts">
           {PARTS.map((p) => (
-            <div key={p.name} className="part slab reveal">
+            <div key={p.name} className="part panel reveal">
               <span className="label">{p.role}</span>
               <h3>{p.name}</h3>
               <p className="muted">{p.body}</p>
