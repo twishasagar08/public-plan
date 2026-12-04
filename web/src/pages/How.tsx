@@ -101,7 +101,7 @@ function Breaker({ d }: { d: PlanData }) {
         <div className={`verdict ${v.refused ? "no" : "ok"}`} key={`v${run}-${v.says}`}>
           <span className="label">
             {v.refused ? "refused" : "allowed"} ·{" "}
-            {m.id ? (live ? `answered just now by Base mainnet` : `answer the deployed contracts gave on ${d.label.replace(/^Recorded from a /, "a ")}`) : `proved by ${m.test}`}
+            {m.id ? (live ? `answered just now by ${d.fork ? "a Base mainnet fork" : "Base mainnet"}` : `answer the deployed contracts gave on ${d.label.replace(/^Recorded from a /, "a ")}`) : `proved by ${m.test}`}
           </span>
           <code>{v.says}</code>
           <p className="muted">{v.note}</p>

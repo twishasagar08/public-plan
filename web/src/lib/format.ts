@@ -12,7 +12,7 @@ export function duration(sec: number) {
   const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
   if (d) return h ? `${d}d ${h}h` : `${d} day${d > 1 ? "s" : ""}`;
   if (h) return m ? `${h}h ${m}m` : `${h} hour${h > 1 ? "s" : ""}`;
-  if (m) return `${m}m ${s % 60}s`;
+  if (m) return s % 60 ? `${m}m ${s % 60}s` : `${m} minute${m > 1 ? "s" : ""}`;
   return `${s}s`;
 }
 

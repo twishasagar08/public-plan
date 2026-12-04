@@ -9,3 +9,4 @@ dist/
 .DS_Store
 deployments/fork.json
 agent/.cache/
+deployments/forklive.json

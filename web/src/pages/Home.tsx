@@ -74,7 +74,7 @@ export default function Home() {
         </div>
         {d && (
           <aside className="console" aria-label="The plan right now">
-            <span className={`chip ${d.source}`}><span className="dot" />{d.source === "live" ? "live on Base" : "recorded run"}</span>
+            <span className={`chip ${d.source}`}><span className="dot" />{d.source === "live" ? (d.fork ? "live on a fork" : "live on Base") : "recorded run"}</span>
             <div className="row"><span>Tranches sold</span><b>{d.sold}<small>/{d.tranches}</small></b></div>
             <div className="row"><span>ETH raised</span><b className="mint">{eth(raised, 3)}</b></div>
             <div className="row"><span>Next tranche</span><b className="brass">{d.sold >= d.tranches ? "done" : due > 0 ? duration(due) : "due"}</b></div>

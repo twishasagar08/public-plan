@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Unlock } from "../components/motion";
 import { duration, eth, price, short, tokens, when } from "../lib/format";
-import type { Change, PlanData, Sale } from "../lib/planData";
+import { onBase, type Change, type PlanData, type Sale } from "../lib/planData";
 import { useClock, usePlan } from "../lib/usePlan";
 import "./plan.css";
 
@@ -10,7 +10,7 @@ const BASESCAN = "https://basescan.org";
 function Link({ d, kind, id, children }: { d: PlanData; kind: "tx" | "address"; id: string; children?: React.ReactNode }) {
   const text = children ?? short(id);
   // a recorded fork run never touched Base itself, so its hashes would be dead links
-  if (d.source !== "live") return <span className="addr" title={id}>{text}</span>;
+  if (!onBase(d)) return <span className="addr" title={id}>{text}</span>;
   return <a className="addr" href={`${BASESCAN}/${kind}/${id}`} target="_blank" rel="noreferrer" title={id}>{text}</a>;
 }
 
@@ -181,7 +181,7 @@ export default function Plan() {
         <h2 className="sub reveal">Changes to the plan</h2>
         <div className="changes">{[...d.changes].reverse().map((c) => <ChangeRow key={c.txId} d={d} c={c} now={now} />)}</div>
         <p className="note muted reveal">
-          Read at block {d.block.toLocaleString("en-US")}. {d.source === "live" ? "Live from Base mainnet." : "This is a recorded run: the same contracts on a fork of Base mainnet, so its transactions have no Basescan pages."}
+          Read at block {d.block.toLocaleString("en-US")}. {onBase(d) ? "Live from Base mainnet." : d.fork ? "Live from a fork of Base mainnet: the same contracts, read as they run, so the transactions have no Basescan pages." : "This is a recorded run: the same contracts on a fork of Base mainnet, so its transactions have no Basescan pages."}
         </p>
       </div>
     </section>

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import gsap from "gsap";
 import { Unlock } from "../components/motion";
 import { short } from "../lib/format";
+import { onBase } from "../lib/planData";
 import { usePlan } from "../lib/usePlan";
 import "./proof.css";
 
@@ -71,14 +72,14 @@ cd ../agent && npm install && npm test   # 5 tests for the agent's choices`}</pr
           <>
             <h2 className="sub reveal">The run on the Plan page</h2>
             <div className="panel reveal addrs">
-              <p className="muted">{d.label}. {d.source === "live" ? "Every address links to Basescan." : "These addresses exist on the fork, not on Base itself; the mainnet deployment replaces this run."}</p>
+              <p className="muted">{d.label}. {onBase(d) ? "Every address links to Basescan." : "These addresses exist on the fork, not on Base itself; the mainnet deployment replaces this run."}</p>
               <dl>
                 <div><dt className="label">Bloxchain account</dt><dd className="addr">{d.account}</dd></div>
                 <div><dt className="label">Plan contract</dt><dd className="addr">{d.plan}</dd></div>
                 <div><dt className="label">Agent key</dt><dd className="addr">{d.agent}</dd></div>
                 <div><dt className="label">Token</dt><dd className="addr">{d.symbol} {short(d.token)}</dd></div>
               </dl>
-              <a className="btn ghost" href={`/data/${d.source === "live" ? "base" : "fork"}.json`} target="_blank" rel="noreferrer">The raw data, as JSON</a>
+              {!d.fork && <a className="btn ghost" href={`/data/${onBase(d) ? "base" : "fork"}.json`} target="_blank" rel="noreferrer">The raw data, as JSON</a>}
             </div>
           </>
         )}

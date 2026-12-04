@@ -64,6 +64,7 @@ export type Change = {
 
 export type PlanData = {
   source: "live" | "recorded";
+  fork?: boolean; // live, but read from a fork of Base: no Basescan pages
   label: string;
   chainId: number;
   plan: Address;
@@ -196,3 +197,6 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
     block: Number(head.number),
   };
 }
+
+/** True only for the real Base mainnet deployment, whose transactions have Basescan pages. */
+export const onBase = (d: { source: string; fork?: boolean }) => d.source === "live" && !d.fork;
