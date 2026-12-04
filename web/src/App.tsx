@@ -1,5 +1,5 @@
 import { Route, Routes } from "react-router-dom";
-import { Gnomon, Go, Transitions, useReveal, useSmoothScroll, useStoneButtons } from "./components/motion";
+import { DepthCursor, Go, Transitions, useMagneticButtons, useReveal, useSmoothScroll } from "./components/motion";
 import Home from "./pages/Home";
 import Plan from "./pages/Plan";
 import How from "./pages/How";
@@ -11,12 +11,14 @@ function Nav() {
   return (
     <nav className="nav" aria-label="Main">
       <Go to="/" className="brand" aria-label="Public Plan home">
-        <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">
-          <circle cx="13" cy="13" r="11.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M13 13 L13 3" stroke="currentColor" strokeWidth="2" />
-          <path d="M13 13 L22 19" stroke="var(--shadow)" strokeWidth="3" strokeLinecap="round" />
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((a, i) => (
+            <circle key={a} cx={14 + Math.sin((a * Math.PI) / 180) * 9} cy={14 - Math.cos((a * Math.PI) / 180) * 9} r="1.6" fill={i < 3 ? "#ff3fa4" : "#5b6377"} />
+          ))}
+          <path d="M14 14 L14 7" stroke="#f5c26b" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
-        <span>PUBLIC PLAN</span>
+        <span>Public Plan</span>
       </Go>
       <div className="links">
         <Go to="/plan">The plan</Go>
@@ -46,7 +48,7 @@ function Foot() {
 export default function App() {
   useSmoothScroll();
   useReveal();
-  useStoneButtons();
+  useMagneticButtons();
   return (
     <Transitions>
       <Nav />
@@ -60,7 +62,7 @@ export default function App() {
         </Routes>
       </main>
       <Foot />
-      <Gnomon />
+      <DepthCursor />
     </Transitions>
   );
 }
