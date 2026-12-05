@@ -1,8 +1,8 @@
 """build-voice.py VOICE [--out OUT.mp4] [--force]
 
 Takes the narrator's one-take recording (e.g. ~/Desktop/public-plan-voice.m4a), splits it on its silences into
-the lines of lines.json, re-times every scene to the measured lines (edit.py), adds soft music ducked under the
-voice, loudnorms to -16 LUFS and writes docs/public-plan-demo.mp4 plus a 720p copy under 10 MB.
+the lines of lines.json, re-times every scene to the measured lines (edit.py), lays the voice in with no music (the event does not
+allow it), loudnorms to -16 LUFS and writes docs/public-plan-demo.mp4 plus a 720p copy under 10 MB.
 
 A file whose name contains TEST-ONLY (a timing placeholder) can never be written under docs/: its output goes
 to the work folder with a TEST-ONLY name instead."""
@@ -12,8 +12,6 @@ from edit import HOME, MAX_TOTAL, TARGET, duration, load, plan, render_video
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.normpath(os.path.join(HERE, ".."))
-MUSIC = os.path.expanduser("~/.claude/skills/brag/assets/music/happy-beats-business-moves-vol-1-by-ende-dot-app.mp3")
-MUSIC_CREDIT = "Music: Sascha Ende, ende.app (CC BY 4.0)"
 
 ap = argparse.ArgumentParser()
 ap.add_argument("voice")
@@ -26,7 +24,6 @@ import shutil
 for tool in ("ffmpeg", "ffprobe"):
     if not shutil.which(tool): sys.exit(f"{tool} not found: install it with `brew install ffmpeg`")
 if not os.path.exists(a.voice): sys.exit(f"no voice file at {a.voice}")
-if not os.path.exists(MUSIC): sys.exit(f"music file missing: {MUSIC}")
 test = "TEST-ONLY" in os.path.basename(a.voice)
 out = os.path.abspath(a.out or (f"{a.work}/TEST-ONLY-public-plan-demo.mp4" if test else f"{DOCS}/public-plan-demo.mp4"))
 if test and (out.startswith(DOCS + os.sep) or "TEST-ONLY" not in os.path.basename(out)):
@@ -78,7 +75,7 @@ ops, starts, total = plan(cues, pauses, end, speech)  # exits if the voice canno
 video = f"{a.work}/video.mp4"
 render_video(master, ops, video, total)
 
-# 3. voice at its slots, music looped under it and ducked, then two-pass loudnorm to -16 LUFS
+# 3. voice at its slots (no music: the event does not allow it), then two-pass loudnorm to -16 LUFS
 mix = f"{a.work}/mix.wav"
 args = ["ffmpeg", "-v", "error", "-y"]
 fl = []
@@ -86,13 +83,8 @@ for k, (c, s) in enumerate(zip(clips, starts)):
     args += ["-i", c]
     ms = int(s * 1000)
     fl.append(f"[{k}:a]adelay={ms}|{ms},aformat=channel_layouts=stereo[a{k}]")
-args += ["-stream_loop", "-1", "-i", MUSIC]
 m = len(clips)
-fl.append("".join(f"[a{k}]" for k in range(m)) + f"amix=inputs={m}:normalize=0,apad,atrim=0:{total:.3f},asplit=2[voice][key]")
-fl.append(f"[{m}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{total:.3f},volume=0.16,"
-          f"afade=t=in:d=1.5,afade=t=out:st={max(0, total - 3.5):.3f}:d=3.5[bed]")
-fl.append("[bed][key]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=450[duck]")
-fl.append("[voice][duck]amix=inputs=2:normalize=0:duration=first[mix]")
+fl.append("".join(f"[a{k}]" for k in range(m)) + f"amix=inputs={m}:normalize=0,apad,atrim=0:{total:.3f}[mix]")
 args += ["-filter_complex", ";".join(fl), "-map", "[mix]", "-ar", "48000", mix]
 run(args)
 meas = json.loads(re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", err(["ffmpeg", "-i", mix, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"])).group(0))
@@ -125,4 +117,3 @@ print(f"\n{out}: {got:.2f} s (target {TARGET}) ({int(total // 60)}:{total % 60:0
 print(f"{small}: {os.path.getsize(small) / 1e6:.1f} MB, {duration(small):.2f} s")
 assert os.path.getsize(small) < 10e6 and duration(small) <= MAX_TOTAL
 print(f"held frames: {[(round(t, 1), round(d, 1)) for k, t, d in ops if k == 'hold']}")
-print(f"credit the music in the submission: {MUSIC_CREDIT}")
