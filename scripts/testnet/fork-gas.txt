@@ -1,0 +1,6 @@
+# Gas per wallet for the first fork run of deploy.sh (fork of block 67862588; the same 20 transactions as fork-run.log), priced at Base Sepolia's 0.006 gwei; L1 fee from the GasPriceOracle upper bound.
+# wallet  txs  gas  L1-fee-upper-bound  cost-upper-bound (ETH)
+0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 15 24961673 0.000000000 0.000149770
+0x70997970C51812dc3A010C7d01b50e0d17dc79C8 4 5042362 0.000000000 0.000030254
+0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC 1 598681 0.000000000 0.000003592
+total 20 30602716 - 0.000183616

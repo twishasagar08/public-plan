@@ -1,0 +1,59 @@
+# Fork proof of scripts/testnet/deploy.sh, 2026-12-05, on anvil --fork-url https://sepolia.base.org (fork block 67863170).
+# Anvil default accounts; the founder started with 0.2 ETH, setup and agent with 0. Every address and hash below is fork-only.
+founder 0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266 holds 0.200000000000000000 ETH
+  funded 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 with 5000000000000000 wei
+  funded 0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC with 5000000000000000 wei
+== 1. test token and its Uniswap v3 pool
+  token 0x8D555a90B45b47f1C2c2862c93F3ac070F227c4E
+  pool 0x0265B5b6384039DAc5c86Dc3F8Ef8ea315f1469C
+  position 86672
+spot 0.09960069810399001 ETH per 1M; limit 0.084660593387 ETH per 1M
+== 2. governed account from the official BasicFactory
+account 0x7f53b15f7c10ff03109b8700c214fa39ec283a7f (gas used 16152497)
+== 3. deposit, PLAN_AGENT role, token whitelist, plan, adoption request
+  account 0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F
+  plan 0x627Ea97E03B892b85F96f9Df305962A225188cFB
+  plan adopted; only broadcaster: 0x627Ea97E03B892b85F96f9Df305962A225188cFB
+== 4. allowed: the agent sells one tranche through the plan
+  tranche sold (tokens) 50000000000000000000000
+  proceeds to the account (WETH wei) 4748297375815592
+  tranches sold 1
+== 5. refused: the founder moves the account's tokens to their own wallet
+  founderDrain reverted on chain with NoPermission(address) (gas used 45786 of 300000)
+== 6. a plan change, filed and left to wait out the timelock
+  proposed plan 0x671fE63D1dD68EAC3DFD409BFBC3D6Cf4205b758
+  change request txId 5
+  changeNow reverted on chain with BeforeReleaseTime(uint256,uint256) (gas used 70936 of 300000)
+  change 5 pending; releases at 1796580931 (unix time)
+== state
+account holds 150000000000000000000000 tokens and 4748297375815592 WETH wei
+plan sold 1 of 4 tranches
+
+### Addresses (chain 84532)
+- account: https://sepolia.basescan.org/address/0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F
+- plan: https://sepolia.basescan.org/address/0x627Ea97E03B892b85F96f9Df305962A225188cFB
+- token: https://sepolia.basescan.org/address/0x8D555a90B45b47f1C2c2862c93F3ac070F227c4E
+- pool: https://sepolia.basescan.org/address/0x0265B5b6384039DAc5c86Dc3F8Ef8ea315f1469C
+- owner: https://sepolia.basescan.org/address/0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266
+- agent: https://sepolia.basescan.org/address/0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC
+- recovery: https://sepolia.basescan.org/address/0x90F79bf6EB2c4f870365E785982E1f101E93b906
+
+### Transactions
+- test token deployed: https://sepolia.basescan.org/tx/0x2099772eb50b63fe401257cad94d5a4bffb43b5cf24e7bc139440fcc6654b022
+- founder wraps ETH for the pool: https://sepolia.basescan.org/tx/0x5f634de3f95c639705715a40ae6aede1d86b338c46ee35202fb68b265f585bda
+- Uniswap v3 pool created: https://sepolia.basescan.org/tx/0x6b7c2ddcf3f9a252d7e99b0fbcbcd936ed47cf683c55f7ad829e9014821f6717
+- founder approves the position manager: https://sepolia.basescan.org/tx/0x56c3766408831574429ce6a69c07039f74ba750cc2007f3812234ed11f6c2e24
+- founder approves the position manager: https://sepolia.basescan.org/tx/0x432f40dc646c07718216b2b7e6464c8c81680f40bc1974407046a234cde6475d
+- liquidity added: https://sepolia.basescan.org/tx/0x3cc388464a2aee0d108248488ceeab8081175e2a9e9b805d3c86d32a8a9b2078
+- governed account minted by the official BasicFactory (cloneBlox): https://sepolia.basescan.org/tx/0xd415e9846f3e9ef8894148fc412219146daae3246d1179b93c55850f0c3458d7
+- founder deposits tokens in the account: https://sepolia.basescan.org/tx/0x4561179a07bbefd1b11de849c8c987214f50077b80e7f6ef40971d9e469d5a39
+- role config: PLAN_AGENT created and scoped: https://sepolia.basescan.org/tx/0xb4e5a36e6fa9c8275b32f7ea817d3b7409518bdafda2a2391898f1790ac4102f
+- guard whitelist: transfer may reach the token only: https://sepolia.basescan.org/tx/0x0d32acd65b4acec34d43a83da68d57341e6ba98a7756d5738b4009729548569c
+- plan contract deployed: https://sepolia.basescan.org/tx/0x9e4392705c7c125cc0d92cff57b6b5face1d67c5773daa6f0a17e1c1e8e29578
+- adoption requested: https://sepolia.basescan.org/tx/0xd89da3c10cdf6948c797aea640d5eff12757e939bbf2d602a7ce18b067a67b87
+- plan adopted as the only broadcaster: https://sepolia.basescan.org/tx/0x7dc339d3673fa468ee6e0f61aefa324e454000aa14fcf645eadbf3d498208141
+- ALLOWED: agent-signed tranche sold through the plan: https://sepolia.basescan.org/tx/0x7d96e29a13b31df9eb8f8dab3d5d98b073c8173e1c360646f9579e2f83cc5f35
+- REFUSED: founder tries to move the account's tokens to their own wallet (NoPermission): https://sepolia.basescan.org/tx/0x1ddbdc63a9ed103019b3e2023220413125f93653ad24adb7b3388eb8669ac62a
+- proposed new plan deployed: https://sepolia.basescan.org/tx/0x3ba2c947b5f7f71c28533f914cb8f3d967df7e9db323651056f24843153220c7
+- plan change filed (pending on the timelock): https://sepolia.basescan.org/tx/0x35ec2b72c3fa6fb13de1971ed6ffbd957c97fbe3e6ff24fb6ee3847afbaf2a92
+- REFUSED: founder approves the plan change before the timelock (BeforeReleaseTime): https://sepolia.basescan.org/tx/0x303337ef5d8a6c162364c78f0a1432a3f2d2ae8242f0aefd13ca81aef5e821b9
