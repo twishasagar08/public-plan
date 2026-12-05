@@ -32,6 +32,17 @@ interface ICCA {
     function sweepUnsoldTokens() external;
 }
 
-interface IPermit2 {
-    function approve(address token, address spender, uint160 amount, uint48 expiration) external;
+/// Uniswap SwapRouter02 (v3 exact-input, single pool).
+interface ISwapRouter02 {
+    struct ExactInputSingleParams {
+        address tokenIn;
+        address tokenOut;
+        uint24 fee;
+        address recipient;
+        uint256 amountIn;
+        uint256 amountOutMinimum;
+        uint160 sqrtPriceLimitX96;
+    }
+
+    function exactInputSingle(ExactInputSingleParams calldata params) external payable returns (uint256 amountOut);
 }

@@ -8,8 +8,11 @@ import { BasicFactory } from "@bloxchain/contracts/factory/BasicFactory.sol";
 import { EngineBlox } from "@bloxchain/contracts/core/lib/EngineBlox.sol";
 import { IERC20 } from "../src/interfaces/IUniswap.sol";
 import { PlanSetup } from "../script/PlanSetup.sol";
+import { SharedValidation } from "@bloxchain/contracts/core/lib/utils/SharedValidation.sol";
 
 interface ICCABid {
+    error BidMustBeAboveClearingPrice();
+
     function submitBid(uint256 maxPrice, uint128 amount, address owner, bytes calldata hookData)
         external
         payable
@@ -19,19 +22,38 @@ interface ICCABid {
     function claimTokens(uint256 bidId) external;
 }
 
-/// End-to-end on a Base mainnet fork: the real Bloxchain factory, the real CCA factory, a real Uniswap v3 pool.
+/// The plan's old swap entry point, which ran whatever router calldata the agent sent. Kept here to replay the attack.
+interface IOldPlan {
+    function sellBySwap(EngineBlox.MetaTransaction calldata metaTx, address router, bytes calldata routerData, string calldata reason)
+        external
+        returns (uint256);
+}
+
+interface IAllowance {
+    function allowance(address owner, address spender) external view returns (uint256);
+}
+
+/// SwapRouter02's multicall helpers the old attack used.
+interface IRouterAttack {
+    function multicall(bytes[] calldata data) external payable returns (bytes[] memory);
+    function pull(address token, uint256 value) external payable;
+    function sweepToken(address token, uint256 amountMinimum, address recipient) external payable;
+}
+
+/// End-to-end on a Base mainnet fork, pinned to one block so results repeat: the real Bloxchain factory, the real
+/// CCA factory, a real Uniswap v3 pool. BASE_RPC must serve state at FORK_BLOCK (publicnode does, for months back).
 contract PublicPlanForkTest is Test, PlanSetup {
     // Base mainnet
     BasicFactory constant BLOX_FACTORY = BasicFactory(0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8);
     address constant CCA_FACTORY = 0x000000001F26a0044BaA66024e7b6599c61963F8;
     address constant SWAP_ROUTER = 0x2626664c2603336E57B271c5C0b26F421741e481; // SwapRouter02
-    address constant UNIVERSAL_ROUTER = 0x6fF5693b99212Da76ad316178A184AB56D299b43;
-    address constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
     address constant WETH = 0x4200000000000000000000000000000000000006;
     address constant DEGEN = 0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed;
 
     uint256 constant COOLING_OFF = 1 days; // BasicAccount minimum; mainnet plans would use 30-90 days
     uint256 constant TRANCHE = 250_000e18;
+    uint256 constant FORK_BLOCK = 66_517_000; // Base mainnet, 5 Dec 2026
+    uint40 constant BLOCKS = 500; // the plan's shortest auction
 
     uint256 ownerPk = 0xA11CE;
     uint256 agentPk = 0xA6E47;
@@ -45,7 +67,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
     PublicPlan plan;
 
     function setUp() public {
-        vm.createSelectFork(vm.envOr("BASE_RPC", string("https://mainnet.base.org")));
+        vm.createSelectFork(vm.envOr("BASE_RPC", string("https://base-rpc.publicnode.com")), vm.envOr("FORK_BLOCK", FORK_BLOCK));
 
         vm.prank(owner);
         account = BasicAccount(payable(BLOX_FACTORY.cloneBlox(owner, setup, recovery, COOLING_OFF)));
@@ -64,18 +86,19 @@ contract PublicPlanForkTest is Test, PlanSetup {
         uint256 wethBefore = IERC20(WETH).balanceOf(address(account));
         EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
-        uint256 proceeds = plan.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE), "deep pool, low impact");
-        assertGt(proceeds, 0);
+        uint256 proceeds = plan.sellBySwap(m, 3000, 0, "deep pool, low impact");
+        assertGe(proceeds * 1e18, TRANCHE * plan.minPriceWad(), "sold at or above the limit price");
         assertEq(IERC20(WETH).balanceOf(address(account)) - wethBefore, proceeds, "proceeds went to the account");
         assertEq(IERC20(DEGEN).balanceOf(address(account)), 750_000e18);
         assertEq(IERC20(DEGEN).balanceOf(address(plan)), 0, "plan keeps nothing");
+        assertEq(IAllowance(DEGEN).allowance(address(plan), SWAP_ROUTER), 0, "no allowance left with the router");
         emit log_named_uint("WETH proceeds (wei)", proceeds);
     }
 
     function test_agentSellsTrancheByAuction() public {
         EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
-        address auction = plan.sellByAuction(m, 100, 1e9, "thin pool, let the market bid");
+        address auction = plan.sellByAuction(m, BLOCKS, 1e9, "thin pool, let the market bid");
 
         address bidder = makeAddr("bidder");
         vm.deal(bidder, 1 ether);
@@ -85,7 +108,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
         vm.prank(bidder);
         uint256 bidId = ICCABid(auction).submitBid{ value: 0.0001 ether }(floor + tick * 1000, 0.0001 ether, bidder, "");
 
-        vm.roll(block.number + 101);
+        vm.roll(block.number + BLOCKS + 1);
         ICCABid(auction).checkpoint();
         uint256 ethBefore = address(account).balance;
         plan.settle(auction); // anyone may settle
@@ -103,51 +126,47 @@ contract PublicPlanForkTest is Test, PlanSetup {
     function test_secondTrancheTooEarly() public {
         EngineBlox.MetaTransaction memory first = _tranche(TRANCHE);
         vm.prank(agent);
-        plan.sellBySwap(first, SWAP_ROUTER, _v3Swap(TRANCHE), "");
+        plan.sellBySwap(first, 3000, 0, "");
         EngineBlox.MetaTransaction memory next = _tranche(TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "too early"));
-        plan.sellBySwap(next, SWAP_ROUTER, _v3Swap(TRANCHE), "");
+        plan.sellBySwap(next, 3000, 0, "");
     }
 
     function test_trancheTooBig() public {
         EngineBlox.MetaTransaction memory m = _tranche(TRANCHE + 1);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "tranche too big"));
-        plan.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE + 1), "");
+        plan.sellBySwap(m, 3000, 0, "");
     }
 
     function test_transferToAnyoneElseRefused() public {
         EngineBlox.MetaTransaction memory m = _xfer(agentPk, agent, TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "tranche must come to the plan"));
-        plan.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE), "");
+        plan.sellBySwap(m, 3000, 0, "");
     }
 
     function test_belowLimitPriceRefused() public {
-        PublicPlan greedy = _deployPlan(1e18); // 1 ETH per DEGEN: no pool will pay that
-        vm.prank(owner);
-        uint256 id = account.updateBroadcasterRequest(address(greedy), address(plan));
-        vm.warp(block.timestamp + COOLING_OFF + 1);
-        vm.prank(owner);
-        account.updateBroadcasterDelayedApproval(id);
+        PublicPlan greedy = _adopt(_deployPlan(1e18)); // 1 ETH per DEGEN: no pool will pay that
 
         EngineBlox.MetaTransaction memory m = _xfer(agentPk, address(greedy), TRANCHE);
         vm.prank(agent);
-        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "below limit price"));
-        greedy.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE), "");
+        // the plan asks the router for at least the limit price for the whole tranche, so the router itself refuses
+        vm.expectRevert(bytes("Too little received"));
+        greedy.sellBySwap(m, 3000, 0, "");
     }
 
     function test_onlyAgentMayRelayAndSign() public {
         EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "only the agent"));
-        plan.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE), "");
+        plan.sellBySwap(m, 3000, 0, "");
 
         EngineBlox.MetaTransaction memory ownerSigned = _xfer(ownerPk, address(plan), TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "not signed by the agent"));
-        plan.sellBySwap(ownerSigned, SWAP_ROUTER, _v3Swap(TRANCHE), "");
+        plan.sellBySwap(ownerSigned, 3000, 0, "");
     }
 
     function test_insiderCannotSkipThePlan() public {
@@ -155,7 +174,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
         address[2] memory who = [owner, agent];
         for (uint256 i; i < 2; ++i) {
             vm.prank(who[i]);
-            vm.expectRevert(); // NoPermission: only the plan holds the broadcaster role
+            vm.expectRevert(abi.encodeWithSelector(SharedValidation.NoPermission.selector, who[i])); // only the plan broadcasts
             account.requestAndApproveExecution(m);
         }
         assertEq(IERC20(DEGEN).balanceOf(owner), 0);
@@ -165,18 +184,19 @@ contract PublicPlanForkTest is Test, PlanSetup {
         PublicPlan next = _deployPlan(2e9);
         vm.prank(owner);
         uint256 id = account.updateBroadcasterRequest(address(next), address(plan));
+        uint256 releaseAt = block.timestamp + COOLING_OFF;
 
         // the fast path (owner-signed approval) needs the current broadcaster, and the plan relays only tranches
         EngineBlox.MetaTransaction memory fast = _signedBroadcasterApproval(account, ownerPk, id);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "only tranche transfers"));
-        plan.sellBySwap(fast, SWAP_ROUTER, "", "");
+        plan.sellBySwap(fast, 3000, 0, "");
         vm.prank(owner);
-        vm.expectRevert();
+        vm.expectRevert(abi.encodeWithSelector(SharedValidation.NoPermission.selector, owner));
         account.updateBroadcasterApprovalWithMetaTx(fast);
 
         vm.prank(owner);
-        vm.expectRevert(); // still cooling off
+        vm.expectRevert(abi.encodeWithSelector(SharedValidation.BeforeReleaseTime.selector, releaseAt, block.timestamp));
         account.updateBroadcasterDelayedApproval(id);
 
         vm.warp(block.timestamp + COOLING_OFF + 1);
@@ -191,7 +211,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
         EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "floor below limit"));
-        plan.sellByAuction(m, 100, 1e9 - 1, "a buyer talked me down");
+        plan.sellByAuction(m, BLOCKS, 1e9 - 1, "a buyer talked me down");
     }
 
     function test_hugeFloorRefused() public {
@@ -199,21 +219,21 @@ contract PublicPlanForkTest is Test, PlanSetup {
         EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "floor too high"));
-        plan.sellByAuction(m, 100, (uint256(1) << 160) + 1, "");
+        plan.sellByAuction(m, BLOCKS, (uint256(1) << 160) + 1, "");
     }
 
     function test_agentRaisedFloorRejectsLowBid() public {
         uint256 floorWad = 1.25e9; // 1.25x the limit
         EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
-        address auction = plan.sellByAuction(m, 100, floorWad, "buyers revealed more than the limit");
+        address auction = plan.sellByAuction(m, BLOCKS, floorWad, "buyers revealed more than the limit");
         (uint256 floor, uint256 tick) = _grid(floorWad);
         vm.roll(block.number + 1);
 
         address low = makeAddr("low");
         vm.deal(low, 1 ether);
         vm.prank(low);
-        vm.expectRevert();
+        vm.expectRevert(ICCABid.BidMustBeAboveClearingPrice.selector);
         ICCABid(auction).submitBid{ value: 0.0001 ether }(floor - tick, 0.0001 ether, low, "");
 
         address a = makeAddr("fund");
@@ -225,7 +245,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
         vm.prank(b);
         uint256 bidB = ICCABid(auction).submitBid{ value: 0.0001 ether }(floor + tick * 10, 0.0001 ether, b, "");
 
-        vm.roll(block.number + 101);
+        vm.roll(block.number + BLOCKS + 1);
         ICCABid(auction).checkpoint();
         uint256 ethBefore = address(account).balance;
         uint256 tokBefore = IERC20(DEGEN).balanceOf(address(account));
@@ -250,17 +270,95 @@ contract PublicPlanForkTest is Test, PlanSetup {
     function test_bidAtExactFloor() public {
         EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
-        address auction = plan.sellByAuction(m, 100, 1.25e9, "");
-        (uint256 floor,) = _grid(1.25e9);
+        address auction = plan.sellByAuction(m, BLOCKS, 1.25e9, "");
+        (uint256 floor, uint256 tick) = _grid(1.25e9);
         vm.roll(block.number + 1);
         address a = makeAddr("exact");
         vm.deal(a, 1 ether);
+
+        // the CCA refuses a bid at exactly the floor; one tick above is the lowest bid it takes
         vm.prank(a);
-        try ICCABid(auction).submitBid{ value: 0.0001 ether }(floor, 0.0001 ether, a, "") {
-            emit log("a bid at exactly the floor is accepted");
-        } catch {
-            emit log("a bid at exactly the floor is refused: bid at least one tick above");
+        vm.expectRevert(ICCABid.BidMustBeAboveClearingPrice.selector);
+        ICCABid(auction).submitBid{ value: 0.0001 ether }(floor, 0.0001 ether, a, "");
+        vm.prank(a);
+        ICCABid(auction).submitBid{ value: 0.0001 ether }(floor + tick, 0.0001 ether, a, "");
+        assertEq(auction.balance, 0.0001 ether, "the one-tick-up bid is in the auction");
+    }
+
+    // ---------- the swap: the agent picks a fee tier and a minimum, never the calldata ----------
+
+    /// The attack that worked against the old sellBySwap(router, routerData): a SwapRouter02 multicall that sells part
+    /// of the tranche to the account and sweeps the rest to the agent. The plan no longer takes calldata, so it reverts.
+    function test_oldSwapSkimAttackReverts() public {
+        uint256 skim = TRANCHE * 13 / 100;
+        bytes[] memory calls = new bytes[](3);
+        calls[0] = _v3Swap(TRANCHE - skim);
+        calls[1] = abi.encodeCall(IRouterAttack.pull, (DEGEN, skim));
+        calls[2] = abi.encodeCall(IRouterAttack.sweepToken, (DEGEN, skim, agent));
+        _replayOldSwap(abi.encodeCall(IRouterAttack.multicall, (calls)));
+    }
+
+    /// The other one: pull the whole tranche and sweep it to an insider, with ETH sent to the plan first so the old
+    /// balance check counted it as proceeds.
+    function test_oldSwapSweepAttackReverts() public {
+        address insider = makeAddr("insider");
+        vm.deal(address(plan), 0.00025 ether);
+        bytes[] memory calls = new bytes[](2);
+        calls[0] = abi.encodeCall(IRouterAttack.pull, (DEGEN, TRANCHE));
+        calls[1] = abi.encodeCall(IRouterAttack.sweepToken, (DEGEN, TRANCHE, insider));
+        _replayOldSwap(abi.encodeCall(IRouterAttack.multicall, (calls)));
+        assertEq(IERC20(DEGEN).balanceOf(insider), 0, "insider got nothing");
+    }
+
+    function test_feeTierAllowlist() public {
+        uint24[3] memory bad = [uint24(0), 100, 2500];
+        for (uint256 i; i < bad.length; ++i) {
+            EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+            vm.prank(agent);
+            vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "fee tier not allowed"));
+            plan.sellBySwap(m, bad[i], 0, "");
         }
+    }
+
+    /// ETH sitting in the plan is not proceeds: an unreachable limit still refuses the sale, and an honest sale counts
+    /// only the WETH the swap paid the account.
+    function test_ethInThePlanIsNotProceeds() public {
+        PublicPlan greedy = _adopt(_deployPlan(1e18));
+        vm.deal(address(greedy), 1000 ether);
+        EngineBlox.MetaTransaction memory m = _xfer(agentPk, address(greedy), TRANCHE);
+        vm.prank(agent);
+        vm.expectRevert(bytes("Too little received"));
+        greedy.sellBySwap(m, 3000, 0, "");
+
+        PublicPlan honest = _adopt(_deployPlan(1e9));
+        vm.deal(address(honest), 1 ether);
+        uint256 wethBefore = IERC20(WETH).balanceOf(address(account));
+        m = _xfer(agentPk, address(honest), TRANCHE);
+        vm.prank(agent);
+        uint256 proceeds = honest.sellBySwap(m, 3000, 0, "");
+        assertEq(proceeds, IERC20(WETH).balanceOf(address(account)) - wethBefore, "proceeds are the swap's WETH only");
+        assertEq(address(honest).balance, 1 ether, "the plan's ETH was not touched");
+    }
+
+    function test_agentMinOutIsHonoured() public {
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        vm.expectRevert(bytes("Too little received"));
+        plan.sellBySwap(m, 3000, 1000 ether, ""); // the agent's own minimum, far above the market
+    }
+
+    function test_auctionTooShort() public {
+        uint40[2] memory short = [uint40(1), BLOCKS - 1];
+        for (uint256 i; i < short.length; ++i) {
+            EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+            vm.prank(agent);
+            vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "auction too short"));
+            plan.sellByAuction(m, short[i], 1e9, "");
+        }
+        EngineBlox.MetaTransaction memory odd = _tranche(TRANCHE);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "blocks must divide 1e7"));
+        plan.sellByAuction(odd, 512, 1e9, "");
     }
 
     function test_anyoneCanPost() public {
@@ -289,9 +387,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
                 token: DEGEN,
                 agent: agent,
                 weth: WETH,
-                permit2: PERMIT2,
                 swapRouter: SWAP_ROUTER,
-                universalRouter: UNIVERSAL_ROUTER,
                 ccaFactory: CCA_FACTORY,
                 start: uint64(block.timestamp),
                 interval: 1 days,
@@ -300,6 +396,29 @@ contract PublicPlanForkTest is Test, PlanSetup {
                 minPriceWad: minPriceWad
             })
         );
+    }
+
+    /// Replaces the current plan with `next` after the cooling-off, as an owner would.
+    function _adopt(PublicPlan next) internal returns (PublicPlan) {
+        address current = account.getBroadcasters()[0];
+        vm.prank(owner);
+        uint256 id = account.updateBroadcasterRequest(address(next), current);
+        vm.warp(block.timestamp + COOLING_OFF + 1);
+        vm.prank(owner);
+        account.updateBroadcasterDelayedApproval(id);
+        return next;
+    }
+
+    /// Sends the old sellBySwap(metaTx, router, routerData, reason) call with attack calldata and checks nothing moved.
+    function _replayOldSwap(bytes memory routerData) internal {
+        uint256 accountBefore = IERC20(DEGEN).balanceOf(address(account));
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        vm.expectRevert(bytes("")); // no such function on the plan
+        IOldPlan(address(plan)).sellBySwap(m, SWAP_ROUTER, routerData, "best execution");
+        assertEq(IERC20(DEGEN).balanceOf(address(account)), accountBefore, "the tranche never left the account");
+        assertEq(IERC20(DEGEN).balanceOf(agent), 0, "agent got nothing");
+        assertEq(plan.sold(), 0, "no tranche used up");
     }
 
     function _tranche(uint256 amount) internal view returns (EngineBlox.MetaTransaction memory) {
@@ -314,8 +433,8 @@ contract PublicPlanForkTest is Test, PlanSetup {
         vm.prank(vm.addr(pk));
     }
 
+    /// SwapRouter02.exactInputSingle: DEGEN -> WETH in the 0.3% pool, WETH straight to the account (attack replays only).
     function _v3Swap(uint256 amount) internal view returns (bytes memory) {
-        // SwapRouter02.exactInputSingle: DEGEN -> WETH in the 0.3% pool, WETH straight to the account
         return abi.encodeWithSelector(
             bytes4(keccak256("exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))")),
             DEGEN,

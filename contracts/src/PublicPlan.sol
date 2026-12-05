@@ -3,25 +3,26 @@ pragma solidity ^0.8.26;
 
 import { EngineBlox } from "@bloxchain/contracts/core/lib/EngineBlox.sol";
 import { IGuardController } from "@bloxchain/contracts/core/execution/interface/IGuardController.sol";
-import { AuctionParameters, ICCA, ICCAFactory, IERC20, IPermit2 } from "./interfaces/IUniswap.sol";
+import { AuctionParameters, ICCA, ICCAFactory, IERC20, ISwapRouter02 } from "./interfaces/IUniswap.sol";
 
 /// @title PublicPlan
 /// @notice A public, pre-committed sale plan for tokens held in a Bloxchain BasicAccount.
 /// The plan contract is the account's only broadcaster, so it is the only way the account's meta-transactions
 /// reach the chain. It relays one kind of thing: an agent-signed transfer of one tranche to itself, on schedule,
-/// then sells that tranche on Uniswap (a swap or a CCA auction) and sends every wei of proceeds back to the account.
+/// then sells that tranche on Uniswap (a swap it builds itself, or a CCA auction) with every wei of proceeds going to
+/// the account. The agent chooses the venue, the fee tier or floor, and the timing; never where tokens or money go.
 /// Changing the plan means replacing this broadcaster, which Bloxchain only allows after the account's timelock:
 /// that timelock is the plan's public cooling-off period.
 contract PublicPlan {
     uint256 internal constant MPS = 1e7; // CCA: total supply in milli-basis-points
+    /// Shortest auction the plan will start: about 17 minutes of 2 s blocks, so outside buyers have time to bid.
+    uint40 public constant MIN_AUCTION_BLOCKS = 500;
 
     address public immutable account;
     address public immutable token;
     address public immutable agent;
     address public immutable weth;
-    address public immutable permit2;
-    address public immutable swapRouter; // SwapRouter02-style router (plain ERC20 approval)
-    address public immutable universalRouter; // pulls through Permit2
+    address public immutable swapRouter; // Uniswap SwapRouter02
     ICCAFactory public immutable ccaFactory;
 
     uint64 public immutable start; // first tranche may sell at or after this time
@@ -49,9 +50,7 @@ contract PublicPlan {
         address token;
         address agent;
         address weth;
-        address permit2;
         address swapRouter;
-        address universalRouter;
         address ccaFactory;
         uint64 start;
         uint32 interval;
@@ -67,9 +66,7 @@ contract PublicPlan {
         token = c.token;
         agent = c.agent;
         weth = c.weth;
-        permit2 = c.permit2;
         swapRouter = c.swapRouter;
-        universalRouter = c.universalRouter;
         ccaFactory = ICCAFactory(c.ccaFactory);
         start = c.start;
         interval = c.interval;
@@ -86,43 +83,54 @@ contract PublicPlan {
 
     receive() external payable { } // CCA sweeps pay ETH here; settle forwards it
 
-    /// @notice Sell the next tranche with a Uniswap swap. The router calldata may come from the Uniswap Trading API.
-    /// Whatever the calldata does, the account must end up with at least the limit price in ETH or WETH.
-    function sellBySwap(
-        EngineBlox.MetaTransaction calldata metaTx,
-        address router,
-        bytes calldata routerData,
-        string calldata reason
-    ) external onlyAgent returns (uint256 proceeds) {
-        if (router != swapRouter && router != universalRouter) revert OffPlan("router not allowed");
+    /// @notice Sell the next tranche with one Uniswap v3 swap that the plan builds itself: the plan token in, WETH out,
+    /// paid straight to the account. The agent picks only the pool's fee tier and its own minimum out; the router must
+    /// pay at least the limit price for the whole tranche or the sale reverts.
+    function sellBySwap(EngineBlox.MetaTransaction calldata metaTx, uint24 fee, uint256 minOut, string calldata reason)
+        external
+        onlyAgent
+        returns (uint256 proceeds)
+    {
+        if (fee != 500 && fee != 3000 && fee != 10_000) revert OffPlan("fee tier not allowed");
         uint256 amount = _pullTranche(metaTx);
-        uint256 before = _accountValue();
+        uint256 held = IERC20(token).balanceOf(address(this)) - amount; // tokens someone sent here; not this tranche
+        uint256 limitOut = (amount * minPriceWad + 1e18 - 1) / 1e18;
+        uint256 wethBefore = IERC20(weth).balanceOf(account);
 
-        if (router == universalRouter) {
-            IERC20(token).approve(permit2, amount);
-            IPermit2(permit2).approve(token, router, uint160(amount), uint48(block.timestamp));
-        } else {
-            IERC20(token).approve(router, amount);
-        }
-        (bool ok, bytes memory ret) = router.call(routerData);
-        if (!ok) _bubble(ret);
-        IERC20(token).approve(router == universalRouter ? permit2 : router, 0);
+        IERC20(token).approve(swapRouter, amount);
+        ISwapRouter02(swapRouter).exactInputSingle(
+            ISwapRouter02.ExactInputSingleParams({
+                tokenIn: token,
+                tokenOut: weth,
+                fee: fee,
+                recipient: account,
+                amountIn: amount,
+                amountOutMinimum: minOut > limitOut ? minOut : limitOut,
+                sqrtPriceLimitX96: 0
+            })
+        );
+        IERC20(token).approve(swapRouter, 0);
 
-        uint256 unsold = _returnLeftovers();
-        proceeds = _accountValue() - before;
+        // a pool that runs out of liquidity can fill part of the tranche; the rest goes back to the account
+        uint256 left = IERC20(token).balanceOf(address(this));
+        uint256 unsold = left - held;
+        if (left > 0) IERC20(token).transfer(account, left);
+        proceeds = IERC20(weth).balanceOf(account) - wethBefore; // only WETH the swap paid the account counts
         if (proceeds * 1e18 < (amount - unsold) * minPriceWad) revert OffPlan("below limit price");
-        emit TrancheSwapped(sold - 1, amount - unsold, proceeds, router, reason);
+        emit TrancheSwapped(sold - 1, amount - unsold, proceeds, swapRouter, reason);
     }
 
     /// @notice Sell the next tranche through a Uniswap CCA auction. The agent sets the floor from what buyers revealed
     /// in the book, but never below the plan's limit price: a fooled agent can leave a tranche unsold, not sell it cheap.
-    /// @param blocks auction length in blocks; must divide 1e7 so the release schedule sums exactly
+    /// @param blocks auction length in blocks; at least MIN_AUCTION_BLOCKS, and must divide 1e7 so the release
+    /// schedule sums exactly
     function sellByAuction(EngineBlox.MetaTransaction calldata metaTx, uint40 blocks, uint256 floorWad, string calldata reason)
         external
         onlyAgent
         returns (address auction)
     {
-        if (blocks == 0 || MPS % blocks != 0) revert OffPlan("blocks must divide 1e7");
+        if (blocks < MIN_AUCTION_BLOCKS) revert OffPlan("auction too short");
+        if (MPS % blocks != 0) revert OffPlan("blocks must divide 1e7");
         if (floorWad < minPriceWad) revert OffPlan("floor below limit");
         if (floorWad > type(uint128).max) revert OffPlan("floor too high"); // the << 96 below must not wrap
         uint256 amount = _pullTranche(metaTx);
@@ -163,14 +171,17 @@ contract PublicPlan {
     function settle(address auction) external {
         if (!isAuction[auction]) revert OffPlan("unknown auction");
         isAuction[auction] = false;
+        uint256 ethBefore = address(this).balance;
+        uint256 tokBefore = IERC20(token).balanceOf(address(this));
         ICCA(auction).sweepCurrency();
         ICCA(auction).sweepUnsoldTokens();
-        uint256 proceeds = address(this).balance;
-        uint256 unsold = IERC20(token).balanceOf(address(this));
-        (bool ok,) = account.call{ value: proceeds }("");
+        // everything here goes to the account; the event counts only what this auction swept
+        uint256 eth = address(this).balance;
+        uint256 tok = IERC20(token).balanceOf(address(this));
+        (bool ok,) = account.call{ value: eth }("");
         if (!ok) revert OffPlan("account refused ETH");
-        if (unsold > 0) IERC20(token).transfer(account, unsold);
-        emit AuctionSettled(auction, proceeds, unsold);
+        if (tok > 0) IERC20(token).transfer(account, tok);
+        emit AuctionSettled(auction, eth - ethBefore, tok - tokBefore);
     }
 
     /// @dev Checks the agent's signed meta-transaction is exactly "transfer one tranche to this plan", relays it,
@@ -201,25 +212,5 @@ contract PublicPlan {
         uint256 before = IERC20(token).balanceOf(address(this));
         IGuardController(account).requestAndApproveExecution(m);
         if (IERC20(token).balanceOf(address(this)) - before != amount) revert OffPlan("tranche did not arrive");
-    }
-
-    /// @dev Sends any ETH, WETH or unsold tokens this contract holds back to the account.
-    function _returnLeftovers() internal returns (uint256 unsold) {
-        uint256 w = IERC20(weth).balanceOf(address(this));
-        if (w > 0) IERC20(weth).transfer(account, w);
-        if (address(this).balance > 0) {
-            (bool ok,) = account.call{ value: address(this).balance }("");
-            if (!ok) revert OffPlan("account refused ETH");
-        }
-        unsold = IERC20(token).balanceOf(address(this));
-        if (unsold > 0) IERC20(token).transfer(account, unsold);
-    }
-
-    function _accountValue() internal view returns (uint256) {
-        return account.balance + IERC20(weth).balanceOf(account);
-    }
-
-    function _bubble(bytes memory ret) internal pure {
-        assembly { revert(add(ret, 32), mload(ret)) }
     }
 }
