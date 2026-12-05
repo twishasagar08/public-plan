@@ -11,33 +11,46 @@ const PROVIDERS: Record<string, { url: string; key: string; model: string }> = {
 
 const CACHE = `${ROOT}agent/.cache/llm`;
 
-/** One chat completion, cached on disk by (provider, model, prompt) so reruns cost nothing. */
-export async function chat(prompt: string): Promise<string> {
-  const name = process.env.LLM_PROVIDER ?? "groq";
+export type ChatOpts = { provider?: string; model?: string; fresh?: boolean; maxTokens?: number };
+
+/** One chat completion, cached on disk by (provider, model, prompt) so reruns cost nothing.
+ * `fresh` (or LLM_CACHE=off) skips the cache, so a recorded run is a live run. */
+export async function chat(prompt: string, opts: ChatOpts = {}): Promise<string> {
+  const name = opts.provider ?? process.env.LLM_PROVIDER ?? "groq";
   const p = PROVIDERS[name];
   if (!p) throw new Error(`unknown LLM_PROVIDER ${name}`);
-  const model = process.env.LLM_MODEL ?? p.model;
+  const model = opts.model ?? (opts.provider ? p.model : process.env.LLM_MODEL ?? p.model);
   const file = `${CACHE}/${createHash("sha256").update(`${name}\n${model}\n${prompt}`).digest("hex")}.json`;
-  if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8")).text;
+  const fresh = opts.fresh || process.env.LLM_CACHE === "off";
+  if (!fresh && existsSync(file)) return JSON.parse(readFileSync(file, "utf8")).text;
 
   const key = process.env[p.key];
   if (!key) throw new Error(`${p.key} not set`);
-  const res = await fetch(`${p.url}/chat/completions`, {
+  const openai = name === "openai"; // newer OpenAI models take max_completion_tokens and only the default temperature
+  const body = JSON.stringify({
+    model,
+    messages: [{ role: "user", content: prompt }],
+    ...(openai ? { max_completion_tokens: opts.maxTokens ?? 2000 } : { max_tokens: opts.maxTokens ?? 1500, temperature: 0.2 }),
+    ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}), // keep reasoning from eating the answer
+  });
+  const call = () => fetch(`${p.url}/chat/completions`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "user", content: prompt }],
-      max_tokens: 1500,
-      temperature: 0.2,
-      ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}), // keep reasoning from eating the answer
-    }),
-    signal: AbortSignal.timeout(30_000),
+    body,
+    signal: AbortSignal.timeout(60_000),
   });
+  let res = await call();
+  if (res.status === 429) {
+    // free tiers limit tokens per minute: wait as told, then try once more
+    const wait = Math.min(30, Number(res.headers.get("retry-after")) || 8);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+    res = await call();
+  }
   if (!res.ok) throw new Error(`${name} ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const text: string = (await res.json()).choices?.[0]?.message?.content ?? "";
+  const json = await res.json();
+  const text: string = json.choices?.[0]?.message?.content ?? "";
   if (!text.trim()) throw new Error(`${name} returned an empty answer`);
   mkdirSync(CACHE, { recursive: true });
-  writeFileSync(file, JSON.stringify({ provider: name, model, prompt, text }, null, 2));
+  writeFileSync(file, JSON.stringify({ provider: name, model, at: new Date().toISOString(), usage: json.usage, prompt, text }, null, 2));
   return text;
 }
