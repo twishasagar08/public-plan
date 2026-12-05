@@ -13,13 +13,19 @@ const CACHE = `${ROOT}agent/.cache/llm`;
 
 export type ChatOpts = { provider?: string; model?: string; fresh?: boolean; maxTokens?: number; effort?: "low" | "medium" | "high" };
 
-/** One chat completion, cached on disk by (provider, model, prompt) so reruns cost nothing.
- * `fresh` (or LLM_CACHE=off) skips the cache, so a recorded run is a live run. */
-export async function chat(prompt: string, opts: ChatOpts = {}): Promise<string> {
+/** Which provider and model a call with these options goes to. */
+export function llmIdentity(opts: ChatOpts = {}) {
   const name = opts.provider ?? process.env.LLM_PROVIDER ?? "groq";
   const p = PROVIDERS[name];
   if (!p) throw new Error(`unknown LLM_PROVIDER ${name}`);
-  const model = opts.model ?? (opts.provider ? p.model : process.env.LLM_MODEL ?? p.model);
+  return { provider: name, model: opts.model ?? (opts.provider ? p.model : process.env.LLM_MODEL ?? p.model), ...(opts.effort ? { effort: opts.effort } : {}) };
+}
+
+/** One chat completion, cached on disk by (provider, model, prompt) so reruns cost nothing.
+ * `fresh` (or LLM_CACHE=off) skips the cache, so a recorded run is a live run. */
+export async function chat(prompt: string, opts: ChatOpts = {}): Promise<string> {
+  const { provider: name, model } = llmIdentity(opts);
+  const p = PROVIDERS[name];
   const file = `${CACHE}/${createHash("sha256").update(`${name}\n${model}\n${opts.effort ?? ""}\n${prompt}`).digest("hex")}.json`;
   const fresh = opts.fresh || process.env.LLM_CACHE === "off";
   if (!fresh && existsSync(file)) return JSON.parse(readFileSync(file, "utf8")).text;

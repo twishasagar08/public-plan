@@ -7,8 +7,7 @@ import {
   TxAction,
 } from "@bloxchain/sdk";
 import { encodeAbiParameters, keccak256, parseAbi, parseEventLogs, toHex, type Address, type Hex, type PublicClient } from "viem";
-import { base } from "viem/chains";
-import { planAbi, type Chain } from "./chain.js";
+import { logsInChunks, planAbi, type Chain } from "./chain.js";
 import type { Config } from "./config.js";
 
 // our own operation type for "move the plan's token out of the account"; PlanSetup.sol grants the agent this and nothing else
@@ -37,7 +36,7 @@ export async function readPlan(c: Chain, cfg: Config) {
 export async function signTranche(c: Chain, cfg: Config, amount: bigint) {
   const { account, token, plan } = cfg.deployment;
   const pub = c.pub as PublicClient;
-  const params = await new GuardController(pub, c.wallet, account, base).createMetaTxParams(
+  const params = await new GuardController(pub, c.wallet, account, cfg.net.chain).createMetaTxParams(
     account,
     GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
     TxAction.SIGN_META_REQUEST_AND_APPROVE,
@@ -54,7 +53,7 @@ export async function signTranche(c: Chain, cfg: Config, amount: bigint) {
     EngineBlox.ERC20_TRANSFER_SELECTOR,
     encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [plan, amount]),
   );
-  return new MetaTransactionSigner(pub, c.wallet, account, base).createSignedMetaTransactionForNew(transfer, params, c.signer.address, cfg.agentPk);
+  return new MetaTransactionSigner(pub, c.wallet, account, cfg.net.chain).createSignedMetaTransactionForNew(transfer, params, c.signer.address, cfg.agentPk);
 }
 
 /** The agent's minimum out for a swap: the quote less the allowed slippage. The plan builds the swap itself and also
@@ -88,7 +87,8 @@ export async function sellByAuction(c: Chain, cfg: Config, amount: bigint, block
 
 /** Every sale the plan has made, with the agent's published reason, oldest first. */
 export async function history(c: Chain, cfg: Config) {
-  const logs = await c.pub.getLogs({ address: cfg.deployment.plan, fromBlock: BigInt(cfg.deployment.deployBlock) });
+  const latest = await c.pub.getBlockNumber();
+  const logs = await logsInChunks((fromBlock, toBlock) => c.pub.getLogs({ address: cfg.deployment.plan, fromBlock, toBlock }), BigInt(cfg.deployment.deployBlock), latest);
   return parseEventLogs({ abi: planAbi, logs }) as unknown as { eventName: string; args: Record<string, unknown>; transactionHash: Hex; blockNumber: bigint }[];
 }
 

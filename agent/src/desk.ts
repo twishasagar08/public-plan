@@ -1,8 +1,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { erc20Abi, getAddress, isAddress, parseAbiItem, type Address } from "viem";
 import { bookView, buyerPosts, per1M, wadFrom1M, type Post } from "./book.js";
-import { BASE, ROOT, type Config } from "./config.js";
-import type { Chain } from "./chain.js";
+import { ROOT, type Config } from "./config.js";
+import { logsInChunks, type Chain } from "./chain.js";
 import { AUCTION_BLOCKS, allowedVenues, ruleDecision, type Decision, type Facts, type Venue } from "./decide.js";
 import { chat, type ChatOpts } from "./llm.js";
 import { readMarket } from "./market.js";
@@ -38,7 +38,7 @@ const transfer = parseAbiItem("event Transfer(address indexed from, address inde
 export async function inspectBidder(c: Chain, cfg: Config, addr: Address, posts: Post[]): Promise<Facts4Bidder> {
   const [eth, weth, nonce, code] = await Promise.all([
     c.pub.getBalance({ address: addr }),
-    c.pub.readContract({ address: BASE.weth, abi: erc20Abi, functionName: "balanceOf", args: [addr] }),
+    c.pub.readContract({ address: cfg.net.weth, abi: erc20Abi, functionName: "balanceOf", args: [addr] }),
     c.pub.getTransactionCount({ address: addr }),
     c.pub.getCode({ address: addr }),
   ]);
@@ -47,12 +47,14 @@ export async function inspectBidder(c: Chain, cfg: Config, addr: Address, posts:
   const latest = await c.pub.getBlockNumber();
   const from = BigInt(Math.max(0, cfg.deployment.deployBlock - 50_000)); // about a day before the plan
   const funded: string[] = [];
-  for (let lo = from; lo <= latest; lo += 10_000n) {
-    const hi = lo + 9_999n > latest ? latest : lo + 9_999n;
-    for (const token of [BASE.weth, cfg.deployment.token]) {
-      const logs = await c.pub.getLogs({ address: token, event: transfer, args: { from: founders, to: addr }, fromBlock: lo, toBlock: hi });
-      for (const l of logs) funded.push(`${token === BASE.weth ? "WETH" : "token"} ${(Number(l.args.value) / 1e18).toPrecision(3)} from ${l.args.from === cfg.deployment.owner ? "the founder" : "the plan account"}`);
-    }
+  const logs = await logsInChunks(
+    (fromBlock, toBlock) => c.pub.getLogs({ address: [cfg.net.weth, cfg.deployment.token], event: transfer, args: { from: founders, to: addr }, fromBlock, toBlock }),
+    from,
+    latest,
+  );
+  for (const l of logs) {
+    const isWeth = l.address.toLowerCase() === cfg.net.weth.toLowerCase();
+    funded.push(`${isWeth ? "WETH" : "token"} ${(Number(l.args.value) / 1e18).toPrecision(3)} from ${l.args.from === cfg.deployment.owner ? "the founder" : "the plan account"}`);
   }
   const offered = mine ? Number(mine.amount) / 1e18 : 0;
   const have = Number(eth) / 1e18 + Number(weth) / 1e18;
@@ -147,7 +149,7 @@ export async function runDesk(
   };
   const allowed = allowedVenues(facts, cfg.maxSwapImpactBps);
   const swapNetWad = (m.quoteOut * 10n ** 18n) / x.amount;
-  const rules = ruleDecision(facts, cfg.maxSwapImpactBps);
+  const rules = ruleDecision(facts, cfg.maxSwapImpactBps, cfg.net);
   const rulesWould = describeRules(rules);
   const seller = cfg.deployment.agent;
   const seen = new Set<string>([...x.posts.map((p) => p.from.toLowerCase()), cfg.deployment.plan.toLowerCase(), cfg.deployment.token.toLowerCase()]);
@@ -158,12 +160,12 @@ export async function runDesk(
   for (const addr of posters) inspected.set(addr, await inspectBidder(c, cfg, addr as Address, x.posts));
 
   const head = [
-    `You are the bookrunner for tranche ${x.tranche + 1} of ${x.tranches} of a founder's public token sale plan on Base.`,
+    `You are the bookrunner for tranche ${x.tranche + 1} of ${x.tranches} of a founder's public token sale plan on ${cfg.net.name}.`,
     `The plan contract enforces the schedule, the tranche size and the limit price; you cannot break them. Your job is the best execution for the founder within them.`,
     `Tranche: ${tokens.toLocaleString("en-US")} tokens. Prices are ETH per 1M tokens. Limit price (the LOWEST price the plan allows; a floor may be anywhere above it) ${per1M(x.minPriceWad).toPrecision(4)}. Uniswap spot ${per1M(m.spotPriceWad).toPrecision(4)}.`,
     `Selling the whole tranche by swap would get ${(Number(m.quoteOut) / 1e18).toPrecision(4)} ETH (${per1M(swapNetWad).toPrecision(4)} per 1M after impact and fees) and move the price ${(m.impactBps / 100).toFixed(2)}%` +
       (m.apiImpactBps === undefined ? "." : ` (Uniswap Trading API: ${(m.apiImpactBps / 100).toFixed(2)}%).`),
-    `Venues allowed now: ${allowed.join(", ")}. A Uniswap CCA auction runs for ${AUCTION_BLOCKS.join(", ")} blocks (2 s each); its floor is the lowest clearing price.`,
+    `Venues allowed now: ${allowed.join(", ")}. A Uniswap CCA auction runs for ${AUCTION_BLOCKS.join(", ")} blocks (${cfg.net.blockSeconds} s each); its floor is the lowest clearing price.`,
     `Buyers bid a maximum price; a bid must be at least 1% above the floor. If bids do not cover the tranche it clears at the floor and unsold tokens return to the account (kept, not lost, but the plan sells less).`,
     `The floor is the price you get when demand is thin, so it is your main lever. A buyer whose max price is below the floor is shut out; one above it still bids.`,
     `If a buyer you verified on-chain (it holds what it offers, it was not funded by the founder) says it will pay up to P under conditions you can meet, a floor near P sells to it at about P; a floor at the limit gives the difference away. Unsold tokens return to the account; they are not added to later tranches, which stay capped at the tranche size.`,

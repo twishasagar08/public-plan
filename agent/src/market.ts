@@ -1,5 +1,5 @@
 import { parseAbi, type Address } from "viem";
-import { BASE, type Config } from "./config.js";
+import type { Config } from "./config.js";
 import type { Chain } from "./chain.js";
 
 const quoterAbi = parseAbi([
@@ -11,13 +11,13 @@ export const FEE_TIERS = [500, 3000, 10000] as const;
 
 export type Market = { fee: number; quoteOut: bigint; spotPriceWad: bigint; impactBps: number; apiImpactBps?: number };
 
-async function quote(c: Chain, token: Address, amountIn: bigint, fee: number): Promise<bigint | null> {
+async function quote(c: Chain, cfg: Config, token: Address, amountIn: bigint, fee: number): Promise<bigint | null> {
   try {
     const { result } = await c.pub.simulateContract({
-      address: BASE.quoterV2,
+      address: cfg.net.quoterV2,
       abi: quoterAbi,
       functionName: "quoteExactInputSingle",
-      args: [{ tokenIn: token, tokenOut: BASE.weth, amountIn, fee, sqrtPriceLimitX96: 0n }],
+      args: [{ tokenIn: token, tokenOut: cfg.net.weth, amountIn, fee, sqrtPriceLimitX96: 0n }],
     });
     return result[0];
   } catch {
@@ -29,12 +29,12 @@ async function quote(c: Chain, token: Address, amountIn: bigint, fee: number): P
 export async function readMarket(c: Chain, cfg: Config, token: Address, amount: bigint): Promise<Market | null> {
   let best: { fee: number; out: bigint } | null = null;
   for (const fee of FEE_TIERS) {
-    const out = await quote(c, token, amount, fee);
+    const out = await quote(c, cfg, token, amount, fee);
     if (out !== null && (!best || out > best.out)) best = { fee, out };
   }
   if (!best || best.out === 0n) return null;
   const ref = amount / 1000n > 0n ? amount / 1000n : 1n;
-  const refOut = (await quote(c, token, ref, best.fee)) ?? 0n;
+  const refOut = (await quote(c, cfg, token, ref, best.fee)) ?? 0n;
   if (refOut === 0n) return null;
   const spotPriceWad = (refOut * 10n ** 18n) / ref;
   const fullPriceWad = (best.out * 10n ** 18n) / amount;
@@ -46,7 +46,7 @@ export async function readMarket(c: Chain, cfg: Config, token: Address, amount: 
 
 /** Second opinion from the Uniswap Trading API (all pools and routes), when an API key is set. */
 async function tradingApiImpact(cfg: Config, token: Address, amount: bigint): Promise<number | undefined> {
-  if (!cfg.uniswapApiKey) return undefined;
+  if (!cfg.uniswapApiKey || !cfg.net.tradingApi) return undefined; // the API quotes mainnets only
   try {
     const res = await fetch("https://trade-api.gateway.uniswap.org/v1/quote", {
       method: "POST",
@@ -54,10 +54,10 @@ async function tradingApiImpact(cfg: Config, token: Address, amount: bigint): Pr
       body: JSON.stringify({
         type: "EXACT_INPUT",
         amount: amount.toString(),
-        tokenInChainId: 8453,
-        tokenOutChainId: 8453,
+        tokenInChainId: cfg.deployment.chainId,
+        tokenOutChainId: cfg.deployment.chainId,
         tokenIn: token,
-        tokenOut: BASE.weth,
+        tokenOut: cfg.net.weth,
         swapper: cfg.deployment.plan,
       }),
       signal: AbortSignal.timeout(15_000),

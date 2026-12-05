@@ -5,15 +5,14 @@
 // so the same account and plan addresses); it refuses any other deployment.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createPublicClient, http, type PublicClient } from "viem";
-import { base } from "viem/chains";
 import { readGovernance } from "../../web/src/lib/governance.js";
 import { readPlanData, type PlanData } from "../../web/src/lib/planData.js";
 import { attempt, type Attempt } from "../../web/src/lib/simulate.js";
-import { ROOT, type Deployment } from "./config.js";
+import { networkFor, ROOT, type Deployment } from "./config.js";
 
 const name = process.env.DEPLOY_NAME ?? "fork";
 const d = JSON.parse(readFileSync(`${ROOT}deployments/${name}.json`, "utf8")) as Deployment;
-const client = createPublicClient({ chain: base, transport: http(process.env.RPC_URL ?? "http://127.0.0.1:8545") }) as PublicClient;
+const client = createPublicClient({ chain: networkFor(d.chainId).chain, transport: http(process.env.RPC_URL ?? "http://127.0.0.1:8545") }) as PublicClient;
 const out = (file: string) => `${ROOT}web/public/data/${file}.json`;
 
 if (process.env.MERGE_INTO) {

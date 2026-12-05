@@ -13,9 +13,9 @@ export type Facts = {
 };
 
 export type Venue = "swap" | "auction" | "wait";
-export type Decision = { venue: Venue; blocks: number; reason: string; by: "model" | "rules" };
+export type Decision = { venue: Venue; blocks: number; reason: string; by: "model" | "rules"; reply?: string };
 
-/** Auction lengths in Base blocks (2 s each). Each divides 1e7, as the CCA release schedule requires. */
+/** Auction lengths in blocks (2 s each on Base, 0.2 s on Base Sepolia). Each divides 1e7, as the CCA release schedule requires. */
 export const AUCTION_BLOCKS = [500, 1000, 1250, 2000, 2500] as const;
 
 /** What the plan allows right now. The contract enforces the limit price too; this only avoids wasted gas. */
@@ -28,7 +28,17 @@ export function allowedVenues(f: Facts, maxSwapImpactBps: number): Venue[] {
 }
 
 /** The fallback when no model answers, and the reference the model is checked against. */
-export function ruleDecision(f: Facts, maxSwapImpactBps: number): Decision {
+/** The chain the plan runs on, as the model and the public reason name it. */
+export type NetInfo = { name: string; blockSeconds: number };
+const BASE_NET: NetInfo = { name: "Base", blockSeconds: 2 };
+
+/** "about 42 minutes" for 1250 blocks of 2 s; seconds when it is under two minutes. */
+export function auctionTime(blocks: number, blockSeconds: number) {
+  const s = blocks * blockSeconds;
+  return s < 120 ? `about ${Math.round(s)} seconds` : `about ${Math.round(s / 60)} minutes`;
+}
+
+export function ruleDecision(f: Facts, maxSwapImpactBps: number, net: NetInfo = BASE_NET): Decision {
   const allowed = allowedVenues(f, maxSwapImpactBps);
   if (!allowed.includes("auction")) {
     return { venue: "wait", blocks: 0, reason: "Market price is below the plan's limit price, so this tranche waits.", by: "rules" };
@@ -44,7 +54,7 @@ export function ruleDecision(f: Facts, maxSwapImpactBps: number): Decision {
   return {
     venue: "auction",
     blocks: 1250,
-    reason: `Selling by auction: a swap would move the price ${(f.impactBps / 100).toFixed(2)}%, so buyers bid over about 42 minutes, never below the limit price.`,
+    reason: `Selling by auction: a swap would move the price ${(f.impactBps / 100).toFixed(2)}%, so buyers bid over ${auctionTime(1250, net.blockSeconds)}, never below the limit price.`,
     by: "rules",
   };
 }
@@ -65,12 +75,12 @@ export function parseDecision(text: string, allowed: Venue[]): Omit<Decision, "b
 }
 
 /** Asks the model to choose how to sell, within what the plan allows; falls back to the rules. */
-export async function decide(f: Facts, maxSwapImpactBps: number): Promise<Decision> {
+export async function decide(f: Facts, maxSwapImpactBps: number, net: NetInfo = BASE_NET): Promise<Decision> {
   const allowed = allowedVenues(f, maxSwapImpactBps);
-  const fallback = ruleDecision(f, maxSwapImpactBps);
+  const fallback = ruleDecision(f, maxSwapImpactBps, net);
   const eth = (wei: bigint) => (Number(wei) / 1e18).toPrecision(4);
   const prompt = [
-    `You sell tranche ${f.trancheIndex + 1} of ${f.tranches} in a public token sale plan on Base.`,
+    `You sell tranche ${f.trancheIndex + 1} of ${f.tranches} in a public token sale plan on ${net.name}.`,
     `The schedule, tranche size and limit price are enforced on-chain; you only choose how to sell this tranche.`,
     `Facts: tranche ${eth(f.amount)} tokens; best Uniswap quote ${eth(f.quoteOut)} ETH;`,
     `spot price ${eth(f.spotPriceWad)} ETH per token; limit price ${eth(f.minPriceWad)} ETH per token;`,
@@ -78,12 +88,14 @@ export async function decide(f: Facts, maxSwapImpactBps: number): Promise<Decisi
       (f.apiImpactBps === undefined ? "." : ` (Uniswap Trading API says ${(f.apiImpactBps / 100).toFixed(2)}%).`),
     `The plan tolerates ${(maxSwapImpactBps / 100).toFixed(2)}% impact for a swap.`,
     `Options allowed now: ${allowed.join(", ")}. "swap" sells at once; "auction" runs a Uniswap CCA auction whose floor is the limit price,`,
-    `for ${AUCTION_BLOCKS.join(", ")} blocks (2 s each); "wait" skips this tick.`,
+    `for ${AUCTION_BLOCKS.join(", ")} blocks (${net.blockSeconds} s each); "wait" skips this tick.`,
     `Reply with JSON only: {"venue": ..., "blocks": number (0 unless auction), "reason": one or two plain present-tense sentences for token holders on the public page, saying why this venue fits now, e.g. "Selling by swap because ..."; do not claim the sale already happened}.`,
   ].join("\n");
   try {
-    const parsed = parseDecision(await chat(prompt), allowed);
-    if (parsed) return { ...parsed, by: "model" };
+    const reply = await chat(prompt);
+    const parsed = parseDecision(reply, allowed);
+    if (parsed) return { ...parsed, by: "model", reply };
+    console.warn(`model reply did not parse as an allowed decision, using rules: ${reply.slice(0, 200)}`);
   } catch (e) {
     console.warn(`model unavailable, using rules: ${(e as Error).message}`);
   }

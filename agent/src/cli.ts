@@ -1,7 +1,9 @@
-import { formatEther } from "viem";
-import { connect } from "./chain.js";
-import { loadConfig } from "./config.js";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { formatEther, type TransactionReceipt } from "viem";
+import { assertChain, connect } from "./chain.js";
+import { loadConfig, ROOT } from "./config.js";
 import { decide } from "./decide.js";
+import { llmIdentity } from "./llm.js";
 import { readMarket } from "./market.js";
 import { history, readPlan, sellByAuction, sellBySwap, settleEnded } from "./plan.js";
 import { buyerPosts, per1M, post, readBook, sellerPosts } from "./book.js";
@@ -9,6 +11,7 @@ import { runDesk, saveTranscript, type DeskOutcome } from "./desk.js";
 
 const cfg = loadConfig();
 const c = connect(cfg);
+await assertChain(c, cfg); // the RPC must serve the deployment's chain before anything is read or signed
 const tokens = (v: bigint) => Number(formatEther(v)).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
 async function status() {
@@ -27,6 +30,24 @@ async function status() {
 const BOOK_SECONDS = Number(process.env.BOOK_SECONDS ?? 1800); // how long offers may come in before round 1
 const REPLY_SECONDS = Number(process.env.REPLY_SECONDS ?? 1800); // how long buyers have to answer questions
 const llm = process.env.SELLER_PROVIDER ? { provider: process.env.SELLER_PROVIDER, model: process.env.SELLER_MODEL, effort: process.env.SELLER_EFFORT as "low" | "medium" | "high" | undefined } : undefined;
+// REQUIRE_MODEL=1: if the model does not answer with an allowed decision, sell nothing (the fixed rules would otherwise sell)
+const requireModel = process.env.REQUIRE_MODEL === "1";
+let dryRun = false; // set by the `dry` command
+// the operator knobs in force, written next to every decision so a reader sees what the agent was given
+const knobs = () => Object.fromEntries(["BOOK_SECONDS", "REPLY_SECONDS", "MAX_SWAP_IMPACT_BPS", "SLIPPAGE_BPS", "REQUIRE_MODEL", "LLM_CACHE"]
+  .filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
+
+/** Appends one executed (or refused) decision to deployments/<name>.agent.json: what the model said, what went on chain. */
+function record(entry: Record<string, unknown>, r?: TransactionReceipt) {
+  const file = `${ROOT}deployments/${cfg.name}.agent.json`;
+  const log = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { chainId: cfg.deployment.chainId, plan: cfg.deployment.plan, decisions: [] };
+  log.decisions.push({
+    at: new Date().toISOString(), ...entry, operatorKnobs: knobs(),
+    ...(r ? { tx: r.transactionHash, block: Number(r.blockNumber), status: r.status, link: `${cfg.net.explorer}/tx/${r.transactionHash}` } : {}),
+  });
+  writeFileSync(file, JSON.stringify(log, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2) + "\n");
+}
+
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const per = (wad: bigint) => per1M(wad).toPrecision(3);
 const num = (x: number) => (x >= 10 ? x.toFixed(0) : x.toPrecision(2));
@@ -70,7 +91,7 @@ async function tick() {
   if (!round1Done) {
     if (Number(p.now) < open.at + BOOK_SECONDS) return console.log(`book open for tranche ${t + 1}: ${buyers.length} posts so far`);
     const out = await runDesk(c, cfg, { ...desk, round: 1 });
-    saveTranscript(process.env.DEPLOY_NAME ?? "base", t, 1, { at: new Date().toISOString(), llm: llm ?? { provider: process.env.LLM_PROVIDER ?? "groq" }, out });
+    saveTranscript(cfg.name, t, 1, { at: new Date().toISOString(), llm: llm ?? { provider: process.env.LLM_PROVIDER ?? "groq" }, out });
     if (out.kind === "asks") {
       for (const q of out.asks) await post(c, cfg, t, `Q:${q.to}: ${q.text}`);
       return console.log(`round 1: asked ${out.asks.length} question(s)`);
@@ -84,7 +105,7 @@ async function tick() {
   if (lastQ && Number(p.now) < lastQ + REPLY_SECONDS) return console.log("waiting for answers");
   posts = await readBook(c, cfg, t);
   const out = await runDesk(c, cfg, { ...desk, posts, round: 2 });
-  saveTranscript(process.env.DEPLOY_NAME ?? "base", t, 2, { at: new Date().toISOString(), llm: llm ?? { provider: process.env.LLM_PROVIDER ?? "groq" }, out });
+  saveTranscript(cfg.name, t, 2, { at: new Date().toISOString(), llm: llm ?? { provider: process.env.LLM_PROVIDER ?? "groq" }, out });
   if (out.kind !== "final") return console.log("round 2 did not decide; will try again next tick");
   await execute(out, amount, t, p);
 }
@@ -99,7 +120,10 @@ async function execute(out: Extract<DeskOutcome, { kind: "final" }>, amount: big
     : d.venue;
   const reason = `${out.note} | ${d.by === "rules" ? "Decided by the fixed rules." : `Rules would: ${out.rulesWould}.`}`.slice(0, 400);
   console.log(`tranche ${t + 1}: ${what} (${d.by}) - ${out.note}`);
+  if (d.by === "rules" && requireModel) return console.log("REQUIRE_MODEL=1 and the model gave no allowed decision: selling nothing");
+  const who = { path: "desk", tranche: t + 1, llm: d.by === "model" ? llmIdentity(llm) : null, by: d.by, venue: d.venue, blocks: d.blocks, floorWad: d.floorWad, reason };
   if (d.venue === "wait") {
+    record(who);
     await post(c, cfg, t, `VERDICT: wait. ${out.note}`);
     return;
   }
@@ -111,6 +135,7 @@ async function execute(out: Extract<DeskOutcome, { kind: "final" }>, amount: big
   } else {
     r = await sellByAuction(c, cfg, amount, d.blocks, d.floorWad, reason);
   }
+  record(who, r);
   console.log(`${r.status} in tx ${r.transactionHash}`);
   await post(c, cfg, t, `VERDICT: ${what}. ${cards ? cards + ". " : ""}${d.by === "rules" ? "" : `Rules would: ${out.rulesWould}.`}`);
   const next = await readPlan(c, cfg);
@@ -124,12 +149,21 @@ async function sellWithoutBook(p: Awaited<ReturnType<typeof readPlan>>, amount: 
   const d = await decide(
     { trancheIndex: p.sold, tranches: p.tranches, amount, quoteOut: m.quoteOut, spotPriceWad: m.spotPriceWad, minPriceWad: p.minPriceWad, impactBps: m.impactBps, apiImpactBps: m.apiImpactBps },
     cfg.maxSwapImpactBps,
+    cfg.net,
   );
   console.log(`tranche ${p.sold + 1}: ${d.venue} (${d.by}, empty book) - ${d.reason}`);
-  if (d.venue === "wait") return;
+  if (d.by === "rules" && requireModel) return console.log("REQUIRE_MODEL=1 and the model gave no allowed decision: selling nothing");
+  const entry = {
+    path: "empty book", tranche: p.sold + 1, llm: d.by === "model" ? llmIdentity() : null, by: d.by, venue: d.venue, blocks: d.blocks,
+    reason: d.reason, modelReply: d.reply,
+    facts: { amount, quoteOut: m.quoteOut, fee: m.fee, spotPriceWad: m.spotPriceWad, minPriceWad: p.minPriceWad, impactBps: m.impactBps, block: p.blockNumber },
+  };
+  if (dryRun) return console.log(JSON.stringify(entry, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2));
+  if (d.venue === "wait") return record(entry);
   const r = d.venue === "swap"
     ? await sellBySwap(c, cfg, amount, m.fee, m.quoteOut, d.reason)
     : await sellByAuction(c, cfg, amount, d.blocks, p.minPriceWad, d.reason);
+  record(entry, r);
   console.log(`${r.status} in tx ${r.transactionHash}`);
   const next = await readPlan(c, cfg);
   if (next.sold < next.tranches) await openBook(next.sold, next);
@@ -147,11 +181,20 @@ async function watch() {
   }
 }
 
+/** The empty-book decision for the next tranche, asked of the model and printed; nothing is sent. */
+async function dry() {
+  const p = await readPlan(c, cfg);
+  if (p.sold >= p.tranches) return console.log("plan finished");
+  const amount = p.balance < p.trancheMax ? p.balance : p.trancheMax;
+  dryRun = true;
+  await sellWithoutBook(p, amount);
+}
+
 const cmd = process.argv[2] ?? "status";
-const commands: Record<string, () => Promise<unknown>> = { status, tick, settle: () => settleEnded(c, cfg).then((a) => console.log(a.length ? a.join("\n") : "nothing to settle")), watch };
+const commands: Record<string, () => Promise<unknown>> = { status, tick, dry, settle: () => settleEnded(c, cfg).then((a) => console.log(a.length ? a.join("\n") : "nothing to settle")), watch };
 const run = commands[cmd];
 if (!run) {
-  console.error("usage: status | tick | settle | watch");
+  console.error("usage: status | tick | dry | settle | watch");
   process.exit(1);
 }
 await run();

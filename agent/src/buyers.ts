@@ -1,8 +1,7 @@
 import { createPublicClient, createWalletClient, http, parseAbi, parseAbiItem, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { base } from "viem/chains";
 import { per1M, post, readBook, sellerPosts, type Post } from "./book.js";
-import type { Chain } from "./chain.js";
+import { logsInChunks, type Chain } from "./chain.js";
 import { loadConfig, type Config } from "./config.js";
 import { chat } from "./llm.js";
 import { readMarket } from "./market.js";
@@ -54,8 +53,8 @@ export function personaChain(cfg: Config, pk: Hex): Chain {
   const transport = http(cfg.rpc);
   const signer = privateKeyToAccount(pk);
   return {
-    pub: createPublicClient({ chain: base, transport }),
-    wallet: createWalletClient({ chain: base, transport, account: signer }),
+    pub: createPublicClient({ chain: cfg.net.chain, transport }),
+    wallet: createWalletClient({ chain: cfg.net.chain, transport, account: signer }),
     signer,
   } as Chain;
 }
@@ -141,7 +140,7 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
   for (const e of (await history(c, cfg)).filter((x) => x.eventName === "TrancheAuctioned")) {
     const auction = e.args.auction as Address;
     const end = e.args.endBlock as bigint;
-    const bids = await c.pub.getLogs({ address: auction, event: bidSubmitted, args: { owner: me }, fromBlock: e.blockNumber });
+    const bids = await logsInChunks((fromBlock, toBlock) => c.pub.getLogs({ address: auction, event: bidSubmitted, args: { owner: me }, fromBlock, toBlock }), e.blockNumber, block);
     if (block <= end) {
       if (bids.length) continue;
       const posts = await readBook(c, cfg, Number(e.args.index));
