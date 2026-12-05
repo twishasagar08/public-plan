@@ -73,7 +73,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
     function test_agentSellsTrancheByAuction() public {
         Blox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
-        address auction = plan.sellByAuction(m, 100, "thin pool, let the market bid");
+        address auction = plan.sellByAuction(m, 100, 1e9, "thin pool, let the market bid");
 
         address bidder = makeAddr("bidder");
         vm.deal(bidder, 1 ether);
@@ -183,7 +183,102 @@ contract PublicPlanForkTest is Test, PlanSetup {
         assertEq(account.getBroadcasters()[0], address(next));
     }
 
+    // ---------- the agent's floor: it may only raise it ----------
+
+    function test_floorBelowLimitRefused() public {
+        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "floor below limit"));
+        plan.sellByAuction(m, 100, 1e9 - 1, "a buyer talked me down");
+    }
+
+    function test_hugeFloorRefused() public {
+        // without the cap, floorWad << 96 would wrap to a tiny floor and sell far below the limit
+        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "floor too high"));
+        plan.sellByAuction(m, 100, (uint256(1) << 160) + 1, "");
+    }
+
+    function test_agentRaisedFloorRejectsLowBid() public {
+        uint256 floorWad = 1.25e9; // 1.25x the limit
+        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        address auction = plan.sellByAuction(m, 100, floorWad, "buyers revealed more than the limit");
+        (uint256 floor, uint256 tick) = _grid(floorWad);
+        vm.roll(block.number + 1);
+
+        address low = makeAddr("low");
+        vm.deal(low, 1 ether);
+        vm.prank(low);
+        vm.expectRevert();
+        ICCABid(auction).submitBid{ value: 0.0001 ether }(floor - tick, 0.0001 ether, low, "");
+
+        address a = makeAddr("fund");
+        address b = makeAddr("other");
+        vm.deal(a, 1 ether);
+        vm.deal(b, 1 ether);
+        vm.prank(a);
+        uint256 bidA = ICCABid(auction).submitBid{ value: 0.0001 ether }(floor + tick * 50, 0.0001 ether, a, "");
+        vm.prank(b);
+        uint256 bidB = ICCABid(auction).submitBid{ value: 0.0001 ether }(floor + tick * 10, 0.0001 ether, b, "");
+
+        vm.roll(block.number + 101);
+        ICCABid(auction).checkpoint();
+        uint256 ethBefore = address(account).balance;
+        uint256 tokBefore = IERC20(DEGEN).balanceOf(address(account));
+        plan.settle(auction);
+        uint256 raised = address(account).balance - ethBefore;
+        uint256 back = IERC20(DEGEN).balanceOf(address(account)) - tokBefore;
+        assertApproxEqAbs(raised, 0.0002 ether, 10, "under-subscribed: every bid wei reaches the account");
+        assertGt(back, 0, "unsold tokens return to the account");
+
+        ICCABid(auction).exitBid(bidA);
+        ICCABid(auction).claimTokens(bidA);
+        ICCABid(auction).exitBid(bidB);
+        ICCABid(auction).claimTokens(bidB);
+        uint256 got = IERC20(DEGEN).balanceOf(a) + IERC20(DEGEN).balanceOf(b);
+        // clearing at the raised floor: the same ETH buys fewer tokens than at the limit
+        assertLe(got, (0.0002 ether * 1e18) / floorWad + 1e18, "bought at or above the raised floor");
+        assertApproxEqAbs(got + back, TRANCHE, 10, "every token is sold or back in the account (CCA rounding dust aside)");
+        emit log_named_uint("tokens sold", got);
+        emit log_named_uint("tokens returned", back);
+    }
+
+    function test_bidAtExactFloor() public {
+        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        address auction = plan.sellByAuction(m, 100, 1.25e9, "");
+        (uint256 floor,) = _grid(1.25e9);
+        vm.roll(block.number + 1);
+        address a = makeAddr("exact");
+        vm.deal(a, 1 ether);
+        vm.prank(a);
+        try ICCABid(auction).submitBid{ value: 0.0001 ether }(floor, 0.0001 ether, a, "") {
+            emit log("a bid at exactly the floor is accepted");
+        } catch {
+            emit log("a bid at exactly the floor is refused: bid at least one tick above");
+        }
+    }
+
+    function test_anyoneCanPost() public {
+        vm.expectEmit(true, true, false, true, address(plan));
+        emit PublicPlan.Posted(address(this), 0, 1e18, 2e9, "0.5 ETH at up to 2x the limit, 2000+ blocks");
+        plan.post(0, 1e18, 2e9, "0.5 ETH at up to 2x the limit, 2000+ blocks");
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "post length"));
+        plan.post(0, 0, 0, "");
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "post length"));
+        plan.post(0, 0, 0, string(new bytes(1001)));
+    }
+
     // ---------- helpers ----------
+
+    /// The CCA price grid the plan builds for a floor: (floor in Q96, tick spacing).
+    function _grid(uint256 floorWad) internal pure returns (uint256 floor, uint256 tick) {
+        tick = (((floorWad << 96) / 1e18) + 99) / 100;
+        floor = tick * 100;
+    }
+
 
     function _deployPlan(uint256 minPriceWad) internal returns (PublicPlan) {
         return new PublicPlan(

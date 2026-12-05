@@ -38,6 +38,8 @@ contract PublicPlan {
         uint16 indexed index, uint256 amount, address auction, uint256 floorPriceQ96, uint64 endBlock, string reason
     );
     event AuctionSettled(address indexed auction, uint256 proceeds, uint256 unsold);
+    /// A public order book for each tranche: buyer agents post offers, the selling agent posts questions and verdicts.
+    event Posted(address indexed from, uint16 indexed tranche, uint128 amount, uint256 priceWad, string text);
 
     error OffPlan(string why);
 
@@ -111,18 +113,21 @@ contract PublicPlan {
         emit TrancheSwapped(sold - 1, amount - unsold, proceeds, router, reason);
     }
 
-    /// @notice Sell the next tranche through a Uniswap CCA auction whose floor is the plan's limit price.
+    /// @notice Sell the next tranche through a Uniswap CCA auction. The agent sets the floor from what buyers revealed
+    /// in the book, but never below the plan's limit price: a fooled agent can leave a tranche unsold, not sell it cheap.
     /// @param blocks auction length in blocks; must divide 1e7 so the release schedule sums exactly
-    function sellByAuction(Blox.MetaTransaction calldata metaTx, uint40 blocks, string calldata reason)
+    function sellByAuction(Blox.MetaTransaction calldata metaTx, uint40 blocks, uint256 floorWad, string calldata reason)
         external
         onlyAgent
         returns (address auction)
     {
         if (blocks == 0 || MPS % blocks != 0) revert OffPlan("blocks must divide 1e7");
+        if (floorWad < minPriceWad) revert OffPlan("floor below limit");
+        if (floorWad > type(uint128).max) revert OffPlan("floor too high"); // the << 96 below must not wrap
         uint256 amount = _pullTranche(metaTx);
 
-        // limit price in CCA units (currency per token, Q96), rounded up onto a 100-tick grid
-        uint256 floorRaw = (minPriceWad << 96) / 1e18;
+        // floor in CCA units (currency per token, Q96), rounded up onto a 100-tick grid
+        uint256 floorRaw = (floorWad << 96) / 1e18;
         uint256 tick = (floorRaw + 99) / 100;
         uint64 startBlock = uint64(block.number);
         uint64 endBlock = startBlock + blocks;
@@ -144,6 +149,13 @@ contract PublicPlan {
         IERC20(token).transfer(auction, amount);
         ICCA(auction).onTokensReceived();
         emit TrancheAuctioned(sold - 1, amount, auction, p.floorPrice, endBlock, reason);
+    }
+
+    /// @notice The book: anyone may post an offer, a question or an answer for a tranche. It only emits an event; buyers
+    /// still have to bid in the public CCA like everyone else.
+    function post(uint16 tranche, uint128 amount, uint256 priceWad, string calldata text) external {
+        if (bytes(text).length == 0 || bytes(text).length > 1000) revert OffPlan("post length");
+        emit Posted(msg.sender, tranche, amount, priceWad, text);
     }
 
     /// @notice After an auction ends, anyone can move its ETH and unsold tokens to the account.
