@@ -17,7 +17,9 @@ export const planAbi = parseAbi([
   "event TrancheSwapped(uint16 indexed index, uint256 amount, uint256 proceeds, address router, string reason)",
   "event TrancheAuctioned(uint16 indexed index, uint256 amount, address auction, uint256 floorPriceQ96, uint64 endBlock, string reason)",
   "event AuctionSettled(address indexed auction, uint256 proceeds, uint256 unsold)",
+  "event Posted(address indexed from, uint16 indexed tranche, uint128 amount, uint256 priceWad, string text)",
 ]);
+const bidSubmitted = parseAbiItem("event BidSubmitted(uint256 indexed id, address indexed owner, uint256 price, uint128 amount)");
 
 const accountAbi = parseAbi([
   "function owner() view returns (address)",
@@ -44,11 +46,17 @@ export type Sale = {
   unsold: string | null;
   auction: Address | null;
   endBlock: number | null;
+  floorWad?: string; // auctions: the floor the agent set, in wei per 1e18 tokens
   reason: string;
   tx: Hex;
   settleTx: Hex | null;
   time: number;
 };
+
+/** One post in a tranche's public book: buyers' offers and answers, the agent's questions and verdicts. */
+export type BookPost = { tranche: number; from: Address; amount: string; priceWad: string; text: string; time: number; tx: Hex };
+/** A bid placed in one of the plan's auctions; price is the CCA's Q96 price. */
+export type Bid = { auction: Address; owner: Address; price: string; amount: string; tx: Hex };
 
 export type Change = {
   txId: number;
@@ -85,10 +93,14 @@ export type PlanData = {
   balances: { token: string; eth: string; weth: string };
   sales: Sale[];
   changes: Change[];
+  posts: BookPost[];
+  bids: Bid[];
   now: number;
   block: number;
   rpc?: string; // set when read live, so pages can ask the chain more questions
   attempts?: Record<string, { refused: boolean; says: string }>; // recorded answers to off-plan moves
+  personas?: Record<string, string>; // lower-case address -> name of one of our own demo buyer agents
+  books?: string; // file prefix of the desk transcripts under /data/books, when this run has them
 };
 
 export function baseClient(rpc = "https://mainnet.base.org"): PublicClient {
@@ -126,6 +138,7 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
   };
 
   const sales: Sale[] = [];
+  const posts: BookPost[] = [];
   for (const l of planLogs as unknown as { eventName: string; args: Record<string, unknown>; transactionHash: Hex; blockNumber: bigint }[]) {
     const a = l.args;
     if (l.eventName === "TrancheSwapped" || l.eventName === "TrancheAuctioned") {
@@ -138,15 +151,24 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
         unsold: swap ? "0" : null,
         auction: swap ? null : (a.auction as Address),
         endBlock: swap ? null : Number(a.endBlock),
+        ...(swap ? {} : { floorWad: String(((a.floorPriceQ96 as bigint) * 10n ** 18n) >> 96n) }),
         reason: String(a.reason),
         tx: l.transactionHash,
         settleTx: null,
         time: await timeOf(l.blockNumber),
       });
+    } else if (l.eventName === "Posted") {
+      posts.push({ tranche: Number(a.tranche), from: a.from as Address, amount: String(a.amount), priceWad: String(a.priceWad), text: String(a.text), time: await timeOf(l.blockNumber), tx: l.transactionHash });
     } else if (l.eventName === "AuctionSettled") {
       const s = sales.find((x) => x.auction?.toLowerCase() === (a.auction as string).toLowerCase());
       if (s) Object.assign(s, { proceeds: String(a.proceeds), unsold: String(a.unsold), settleTx: l.transactionHash });
     }
+  }
+
+  const bids: Bid[] = [];
+  for (const sale of sales.filter((x) => x.auction)) {
+    const logs = await logsFrom(from, head.number, (a, b) => client.getLogs({ address: sale.auction!, event: bidSubmitted, fromBlock: a, toBlock: b }));
+    for (const l of logs) bids.push({ auction: sale.auction!, owner: l.args.owner as Address, price: String(l.args.price), amount: String(l.args.amount), tx: l.transactionHash });
   }
 
   // plan changes: the request's ComponentEvent carries (current, proposed); TransactionEvents carry the status
@@ -193,6 +215,8 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
     balances: { token: String(tokenBal), eth: String(ethBal), weth: String(wethBal) },
     sales,
     changes,
+    posts,
+    bids,
     now: Number(head.timestamp),
     block: Number(head.number),
   };

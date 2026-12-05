@@ -3,7 +3,7 @@ import type { Address } from "viem";
 import type { PlanData } from "./planData";
 
 type Live = { plan: Address; deployBlock: number; rpc: string; fork?: boolean; label?: string };
-type Site = { live: Live | null; snapshot: string };
+type Site = { live: Live | null; snapshot: string; personas?: Record<string, string>; books?: string };
 
 // dev only: VITE_FORK_* in web/.env.development.local points the site at a local Base fork
 const env = import.meta.env;
@@ -17,7 +17,8 @@ let cache: Promise<PlanData> | null = null;
 function load(): Promise<PlanData> {
   cache ??= (async () => {
     const site: Site = await fetch("/data/site.json").then((r) => r.json());
-    const recorded = () => fetch(site.snapshot).then((r) => r.json() as Promise<PlanData>);
+    const extra = (d: PlanData) => ({ ...d, personas: { ...site.personas, ...d.personas }, books: d.books ?? (devFork ? "forklive" : site.books) });
+    const recorded = () => fetch(site.snapshot).then((r) => r.json() as Promise<PlanData>).then(extra);
     const liveCfg = devFork ?? site.live;
     if (!liveCfg) return recorded();
     try {
@@ -27,7 +28,7 @@ function load(): Promise<PlanData> {
       const d = await Promise.race([live, timeout]);
       d.rpc = liveCfg.rpc;
       d.fork = liveCfg.fork;
-      return d;
+      return extra(d);
     } catch (e) {
       console.warn("live read failed, showing the recorded run", e);
       return recorded();

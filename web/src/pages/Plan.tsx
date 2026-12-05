@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Book from "../components/Book";
 import { Unlock } from "../components/motion";
 import { duration, eth, price, short, tokens, when } from "../lib/format";
 import { onBase, type Change, type PlanData, type Sale } from "../lib/planData";
@@ -79,6 +80,7 @@ function SaleCard({ d, s }: { d: PlanData; s: Sale }) {
       <dl>
         <div><dt className="label">Offered</dt><dd>{tokens(s.amount)} {d.symbol}</dd></div>
         <div><dt className="label">Received</dt><dd className="mint">{s.proceeds ? `${eth(s.proceeds)} ETH` : "auction running"}</dd></div>
+        {s.floorWad && <div><dt className="label">Floor the agent set</dt><dd>{price(s.floorWad)} ({(Number(s.floorWad) / Number(limit)).toFixed(2)}× the limit)</dd></div>}
         {s.kind === "auction" && <div><dt className="label">Unsold, returned</dt><dd>{s.unsold ? `${tokens(s.unsold)} ${d.symbol}` : "after it ends"}</dd></div>}
         <div><dt className="label">Price vs limit</dt><dd>{p ? `${price(p)} (${over.toFixed(2)}× the limit)` : "pending"}</dd></div>
       </dl>
@@ -160,6 +162,8 @@ export default function Plan() {
           <Dial d={d} now={now} pick={picked?.index ?? -1} onPick={setPick} />
           {picked ? <SaleCard d={d} s={picked} /> : <div className="panel muted">No tranche has sold yet. The first one is due {when(d.nextAt)}.</div>}
         </div>
+
+        <Book d={d} initial={pick ?? undefined} />
 
         <div className="terms panel reveal">
           <h2>The terms</h2>
