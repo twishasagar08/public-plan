@@ -29,6 +29,7 @@ const REPLY_SECONDS = Number(process.env.REPLY_SECONDS ?? 1800); // how long buy
 const llm = process.env.SELLER_PROVIDER ? { provider: process.env.SELLER_PROVIDER, model: process.env.SELLER_MODEL, effort: process.env.SELLER_EFFORT as "low" | "medium" | "high" | undefined } : undefined;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const per = (wad: bigint) => per1M(wad).toPrecision(3);
+const num = (x: number) => (x >= 10 ? x.toFixed(0) : x.toPrecision(2));
 
 async function openBook(tranche: number, p: Awaited<ReturnType<typeof readPlan>>) {
   const amount = p.balance < p.trancheMax ? p.balance : p.trancheMax;
@@ -91,7 +92,7 @@ async function tick() {
 async function execute(out: Extract<DeskOutcome, { kind: "final" }>, amount: bigint, t: number, p: Awaited<ReturnType<typeof readPlan>>) {
   const d = out.decision;
   const cards = out.bidders.map((b) =>
-    `${short(b.addr)} ${b.label}: ${b.eth.toPrecision(2)} ETH${b.weth ? ` + ${b.weth.toPrecision(2)} WETH` : ""}` +
+    `${short(b.addr)} ${b.label}: ${num(b.eth)} ETH${b.weth ? ` + ${num(b.weth)} WETH` : ""}` +
     (b.coverage !== null ? `, covers ${b.coverage}x its offer` : "") + (b.fundedByFounder.length ? `, funded by the founder (${b.fundedByFounder[0]})` : "")).join("; ");
   const what = d.venue === "auction"
     ? `auction ${d.blocks} blocks, floor ${per(d.floorWad)} per 1M (${(Number(d.floorWad) / Number(p.minPriceWad)).toFixed(2)}x limit)${out.clamped ? ", capped under the best credible offer" : ""}`
