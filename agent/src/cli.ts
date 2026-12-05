@@ -26,7 +26,7 @@ async function status() {
 
 const BOOK_SECONDS = Number(process.env.BOOK_SECONDS ?? 1800); // how long offers may come in before round 1
 const REPLY_SECONDS = Number(process.env.REPLY_SECONDS ?? 1800); // how long buyers have to answer questions
-const llm = process.env.SELLER_PROVIDER ? { provider: process.env.SELLER_PROVIDER, model: process.env.SELLER_MODEL } : undefined;
+const llm = process.env.SELLER_PROVIDER ? { provider: process.env.SELLER_PROVIDER, model: process.env.SELLER_MODEL, effort: process.env.SELLER_EFFORT as "low" | "medium" | "high" | undefined } : undefined;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const per = (wad: bigint) => per1M(wad).toPrecision(3);
 

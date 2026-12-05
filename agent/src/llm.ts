@@ -11,7 +11,7 @@ const PROVIDERS: Record<string, { url: string; key: string; model: string }> = {
 
 const CACHE = `${ROOT}agent/.cache/llm`;
 
-export type ChatOpts = { provider?: string; model?: string; fresh?: boolean; maxTokens?: number };
+export type ChatOpts = { provider?: string; model?: string; fresh?: boolean; maxTokens?: number; effort?: "low" | "medium" | "high" };
 
 /** One chat completion, cached on disk by (provider, model, prompt) so reruns cost nothing.
  * `fresh` (or LLM_CACHE=off) skips the cache, so a recorded run is a live run. */
@@ -20,7 +20,7 @@ export async function chat(prompt: string, opts: ChatOpts = {}): Promise<string>
   const p = PROVIDERS[name];
   if (!p) throw new Error(`unknown LLM_PROVIDER ${name}`);
   const model = opts.model ?? (opts.provider ? p.model : process.env.LLM_MODEL ?? p.model);
-  const file = `${CACHE}/${createHash("sha256").update(`${name}\n${model}\n${prompt}`).digest("hex")}.json`;
+  const file = `${CACHE}/${createHash("sha256").update(`${name}\n${model}\n${opts.effort ?? ""}\n${prompt}`).digest("hex")}.json`;
   const fresh = opts.fresh || process.env.LLM_CACHE === "off";
   if (!fresh && existsSync(file)) return JSON.parse(readFileSync(file, "utf8")).text;
 
@@ -31,7 +31,7 @@ export async function chat(prompt: string, opts: ChatOpts = {}): Promise<string>
     model,
     messages: [{ role: "user", content: prompt }],
     ...(openai ? { max_completion_tokens: opts.maxTokens ?? 2000 } : { max_tokens: opts.maxTokens ?? 1500, temperature: 0.2 }),
-    ...(model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}), // keep reasoning from eating the answer
+    ...(opts.effort ? { reasoning_effort: opts.effort } : model.startsWith("openai/gpt-oss") ? { reasoning_effort: "low" } : {}), // low keeps reasoning from eating the answer
   });
   const call = () => fetch(`${p.url}/chat/completions`, {
     method: "POST",
