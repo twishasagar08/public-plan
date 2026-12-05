@@ -5,6 +5,7 @@ import { when } from "../lib/format";
 import { baseClient, type PlanData } from "../lib/planData";
 import { attempt, type Answer, type Attempt } from "../lib/simulate";
 import { usePlan } from "../lib/usePlan";
+import RunSwitch from "../components/RunSwitch";
 import "./how.css";
 
 /* Each off-plan move is put to the deployed contracts with eth_call (see lib/simulate.ts): live when the site reads
@@ -29,11 +30,12 @@ function explain(m: (typeof MOVES)[number], a: Answer | undefined, d: PlanData) 
     return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: "Allowed: this is the plan. Every such sale is on the Plan page with its reason." };
   }
   if (m.id === null) return { refused: true, says: 'Too little received', note: "The plan asks Uniswap's router for at least the limit price for the whole tranche, so the router itself refuses; the plan then checks the WETH that reached the account. A real swap is needed to show this one, so it is proved by a fork test instead." };
-  if (!a) return { refused: true, says: "asking Base…", note: "" };
+  if (!a) return { refused: true, says: "asking the chain…", note: "" };
   const b = a.says.match(/^BeforeReleaseTime\((\d+), (\d+)\)/);
   if (b) return { ...a, note: `The change can be approved from ${when(Number(b[1]))}, and it is now ${when(Number(b[2]))}.` };
   if (m.id === "early" && !a.says.includes("too early")) return { ...a, note: "This tranche is due right now, so the plan's own checks let it through; the call stops only because it carries no real agent signature." };
   if (m.id === "changeNow" && !d.changes.some((c) => c.status === "pending")) return { ...a, note: "No change is waiting right now." };
+  if (m.id === "changeNow" && !a.refused) return { ...a, note: "The cooling-off has run out, so the owner may now approve the change. That is the design: holders had the whole cooling-off to read the new plan first." };
   return { ...a, note: a.says.startsWith("NoPermission") ? "The founder holds no permission to move the token; only the plan does." : "The plan contract's own check, word for word." };
 }
 const PARTS = [
@@ -63,7 +65,7 @@ function Breaker({ d }: { d: PlanData }) {
     if (!m.id) return;
     if (!live) { setAnswers((x) => ({ ...x, [m.id!]: d.attempts?.[m.id!] as Answer })); return; }
     let on = true;
-    attempt(baseClient(d.rpc), d, m.id).then((a) => on && setAnswers((x) => ({ ...x, [m.id!]: a })));
+    attempt(baseClient(d.rpc, d.chainId), d, m.id).then((a) => on && setAnswers((x) => ({ ...x, [m.id!]: a })));
     return () => { on = false; };
   }, [i, run, live, d, m.id]);
   // bring the answer into view after each tap: on a phone the stage sits above the moves
@@ -107,7 +109,13 @@ function Breaker({ d }: { d: PlanData }) {
         <div className={`verdict ${v.refused ? "no" : "ok"}`} key={`v${run}-${v.says}`}>
           <span className="label">
             {v.refused ? "refused" : "allowed"} ·{" "}
-            {m.id ? (live ? `answered just now by ${d.fork ? "a Base mainnet fork" : "Base mainnet"}` : `answer the deployed contracts gave on ${d.label.replace(/^recorded from a /i, "a ")}`) : `proved by ${m.test}`}
+            {m.id
+              ? live
+                ? `answered just now by ${d.fork ? "a Base mainnet fork" : d.testnet ? "Base Sepolia testnet" : "Base"}`
+                : d.source === "snapshot"
+                  ? "answer Base Sepolia gave when the last saved read was taken"
+                  : `answer the deployed contracts gave on ${d.label.replace(/^recorded from a /i, "a ")}`
+              : `proved by ${m.test}`}
           </span>
           <code>{v.says}</code>
           <p className="muted">{v.note}</p>
@@ -137,7 +145,8 @@ export default function How() {
           The account does not trust the agent, and it does not trust the founder. It trusts a plan contract that can only move one
           tranche at a time, to Uniswap, on schedule. Try to break it.
         </p>
-        {d ? <Breaker d={d} /> : <p className="label">Reading the plan from Base…</p>}
+        <div className="how-run"><RunSwitch d={d} /></div>
+        {d ? <Breaker d={d} /> : <p className="label">Reading the plan from the chain…</p>}
 
         <h2 className="sub reveal">The parts</h2>
         <div className="parts">

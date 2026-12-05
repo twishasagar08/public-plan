@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node scripts/pages.mjs",
+    "build": "node scripts/testnet-data.ts && tsc -b && vite build && node scripts/pages.mjs",
+    "testnet-data": "node scripts/testnet-data.ts",
     "lint": "oxlint",
     "preview": "vite preview"
   },

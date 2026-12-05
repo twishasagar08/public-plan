@@ -16,7 +16,7 @@ import {
   txActionName,
   type OfficialAddressesFile,
 } from "@bloxchain/sdk";
-import { decodeAbiParameters, type Address, type Hex, type PublicClient } from "viem";
+import { decodeAbiParameters, type Address, type Chain, type Hex, type PublicClient } from "viem";
 import { base } from "viem/chains";
 
 export type Permission = { selector: Hex; fn: string; actions: string[]; handlers: string[] };
@@ -53,15 +53,16 @@ const OPS: Record<string, string> = Object.fromEntries(Object.entries(OPERATION_
 
 /** Every read is made as the owner: Bloxchain gates its role and transaction views, and an anonymous eth_call is refused. */
 export async function readGovernance(client: PublicClient, account: Address, owner: Address): Promise<Governance> {
-  const acct = new GuardController(client, undefined, account, base, owner);
-  const { factory } = getOfficialBasicMint(resolveOfficialNetwork(official as unknown as OfficialAddressesFile, base.id));
+  const chain: Chain = client.chain ?? base; // Base, or Base Sepolia: both are official Bloxchain networks
+  const acct = new GuardController(client, undefined, account, chain, owner);
+  const { factory } = getOfficialBasicMint(resolveOfficialNetwork(official as unknown as OfficialAddressesFile, chain.id));
   const [protocolVersion, timelock, roleHashes, pendingIds, targets, minted, head] = await Promise.all([
     acct.protocolVersion(),
     acct.getTimeLockPeriodSec(),
     acct.getSupportedRoles(),
     acct.getPendingTransactions(),
     acct.getFunctionWhitelistTargets(TRANSFER),
-    new BasicFactory(client, undefined, factory, base).isClone(account),
+    new BasicFactory(client, undefined, factory, chain).isClone(account),
     client.getBlock(),
   ]);
 

@@ -121,3 +121,15 @@
 @media (max-width: 900px) {
   .gov-grid, .roles { grid-template-columns: 1fr; }
 }
+
+/* live testnet additions */
+.stats > div:nth-child(2n) { border-right: 0; }
+.change .countdown { font: 800 1.7rem/1.1 var(--display); font-stretch: 118%; letter-spacing: -0.01em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+.plan-page .plan-head .chip { margin-top: 14px; }
+.refused { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.refusal { box-shadow: inset 3px 0 0 var(--red); }
+.refusal h3 { margin: 8px 0 10px; font-size: 1.15rem; }
+.refusal code { display: block; color: var(--red); font: 500 0.82rem var(--mono); overflow-wrap: anywhere; margin-bottom: 10px; }
+.refused + .note { margin-bottom: 80px; }
+@media (max-width: 900px) { .refused { grid-template-columns: 1fr; } }
+.stats .held-eth { display: block; margin-top: 4px; text-transform: none; }

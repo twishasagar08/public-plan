@@ -3,6 +3,7 @@ import gsap from "gsap";
 import { Go, Unlock, reduced } from "../components/motion";
 import { duration, eth, tokens } from "../lib/format";
 import { usePlan } from "../lib/usePlan";
+import RunSwitch from "../components/RunSwitch";
 import { vault, type Hud } from "../three/store";
 import "./home.css";
 
@@ -75,9 +76,9 @@ export default function Home() {
         </div>
         {d && (
           <aside className="console" aria-label="The plan right now">
-            <span className={`chip ${d.source}`}><span className="dot" />{d.source === "live" ? (d.fork ? "live on a fork" : "live on Base") : "recorded run"}</span>
+            <span className={`chip ${d.source}`}><span className="dot" />{d.testnet ? (d.source === "live" ? "live · Base Sepolia testnet" : "saved read · Base Sepolia testnet") : d.source === "live" ? (d.fork ? "live on a fork" : "live on Base") : "recorded fork run"}</span>
             <div className="row"><span>Tranches sold</span><b>{d.sold}<small>/{d.tranches}</small></b></div>
-            <div className="row"><span>ETH raised</span><b className="mint">{eth(raised, 3)}</b></div>
+            <div className="row"><span>ETH raised</span><b className="mint">{eth(raised, 4)}</b></div>
             <div className="row"><span>Next tranche</span><b className="brass">{d.sold >= d.tranches ? "done" : due > 0 ? duration(due) : "due"}</b></div>
           </aside>
         )}
@@ -119,9 +120,10 @@ export default function Home() {
                 <span className={`chip ${d.source}`}><span className="dot" />{d.label}</span>
                 <Go to="/plan" className="btn ghost">Every sale <span className="arrow">→</span></Go>
               </div>
+              <div className="run-src"><RunSwitch d={d} /></div>
               <div className="figures">
                 <div><b className="count" data-to={d.sold}>0</b><span className="label">tranches sold of {d.tranches}</span></div>
-                <div><b className="count mint" data-to={Number(raised) / 1e18} data-dp="3">0</b><span className="label">ETH back in the account</span></div>
+                <div><b className="count mint" data-to={Number(raised) / 1e18} data-dp="4">0</b><span className="label">ETH back in the account</span></div>
                 <div><b className="count pink" data-to={d.sales.filter((s) => s.kind === "auction").length}>0</b><span className="label">sold by CCA auction</span></div>
                 <div><b>{tokens(d.balances.token)}</b><span className="label">{d.symbol} still locked</span></div>
               </div>

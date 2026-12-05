@@ -1,0 +1,230 @@
+{
+  "source": "snapshot",
+  "label": "Base Sepolia testnet · test token PPTEST",
+  "chainId": 84532,
+  "plan": "0x045CA6c5CC4ECE682E315D11BC7A926ee509872C",
+  "account": "0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F",
+  "token": "0xBaBaa17F0e798F6C2b005558A77909eb831493dd",
+  "symbol": "PPTEST",
+  "agent": "0x4a9b1E16f794b581527BB8D2E4974560D3e12fD4",
+  "owner": "0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc",
+  "broadcaster": "0x045CA6c5CC4ECE682E315D11BC7A926ee509872C",
+  "start": 1796496455,
+  "interval": 3600,
+  "tranches": 4,
+  "sold": 1,
+  "trancheMax": "50000000000000000000000",
+  "minPriceWad": "84660593387",
+  "nextAt": 1796500182,
+  "coolingOffSec": 86400,
+  "balances": {
+    "token": "150000000000000000000000",
+    "eth": "0",
+    "weth": "4748297375815592"
+  },
+  "sales": [
+    {
+      "index": 0,
+      "kind": "swap",
+      "amount": "50000000000000000000000",
+      "proceeds": "4748297375815592",
+      "unsold": "0",
+      "auction": null,
+      "endBlock": null,
+      "reason": "testnet: one tranche by swap",
+      "tx": "0x406987241ce55e62ee4e2d444bdd9efe4260e33fed34f2b5922956ae93fe9bc1",
+      "settleTx": null,
+      "time": 1796496582,
+      "block": 67873566
+    }
+  ],
+  "changes": [
+    {
+      "txId": 3,
+      "from": "0x3aF5Bcb1aEcE162CC8f6A283dcf47B74916535f0",
+      "to": "0x045CA6c5CC4ECE682E315D11BC7A926ee509872C",
+      "requestedAt": 1796496528,
+      "releaseAt": 1796582928,
+      "status": "completed",
+      "resolvedAt": 1796496553,
+      "adoption": true,
+      "tx": "0xe566c7ec815c49ddbe639a0621bbc531663762b1dfbd7038a02ba91adbf19d72"
+    },
+    {
+      "txId": 5,
+      "from": "0x045CA6c5CC4ECE682E315D11BC7A926ee509872C",
+      "to": "0x5CCbbA6b6132522549E661A467e31Aa2F23Fb8EC",
+      "requestedAt": 1796496611,
+      "releaseAt": 1796583011,
+      "status": "pending",
+      "resolvedAt": null,
+      "adoption": false,
+      "tx": "0xf68d97ef033342d0606c8639f1f9bb660fcd872f22546b8c605a1b132f40d669",
+      "releaseFromAccount": true
+    }
+  ],
+  "posts": [],
+  "bids": [],
+  "now": 1796499440,
+  "block": 67887857,
+  "governance": {
+    "sdk": "2.0.2",
+    "protocolVersion": "1.1.0",
+    "timelockSec": 86400,
+    "factory": "0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8",
+    "mintedByOfficialFactory": true,
+    "roles": [
+      {
+        "name": "OWNER_ROLE",
+        "hash": "0xb19546dff01e856fb3f010c267a7b1c60363cf8a4664e21cc89c26224620214e",
+        "wallets": [
+          "0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc"
+        ],
+        "maxWallets": 1,
+        "isProtected": true,
+        "functions": 24,
+        "permissions": []
+      },
+      {
+        "name": "BROADCASTER_ROLE",
+        "hash": "0x4a20cc833c13f0b7e71c8c74810a8f97737829513da1fbb806c0d9d370cf497e",
+        "wallets": [
+          "0x045CA6c5CC4ECE682E315D11BC7A926ee509872C"
+        ],
+        "maxWallets": 3,
+        "isProtected": true,
+        "functions": 18,
+        "permissions": [
+          {
+            "selector": "0xa9059cbb",
+            "fn": "transfer(address,uint256)",
+            "actions": [
+              "EXECUTE_META_REQUEST_AND_APPROVE"
+            ],
+            "handlers": []
+          }
+        ]
+      },
+      {
+        "name": "RECOVERY_ROLE",
+        "hash": "0x0acf805600123ef007091da3b3ffb39474074c656c127aa68cb0ffec232a8ff8",
+        "wallets": [
+          "0x31d857DF29e1396E4748F02A013eB0b2c442B06c"
+        ],
+        "maxWallets": 1,
+        "isProtected": true,
+        "functions": 4,
+        "permissions": []
+      },
+      {
+        "name": "PLAN_AGENT",
+        "hash": "0x1d124a00453b0acfbeb0cef07719ca04b8e0f050f676b21991e858017cef34b5",
+        "wallets": [
+          "0x4a9b1E16f794b581527BB8D2E4974560D3e12fD4"
+        ],
+        "maxWallets": 1,
+        "isProtected": false,
+        "functions": 2,
+        "permissions": [
+          {
+            "selector": "0xa9059cbb",
+            "fn": "transfer(address,uint256)",
+            "actions": [
+              "SIGN_META_REQUEST_AND_APPROVE"
+            ],
+            "handlers": []
+          },
+          {
+            "selector": "0xde0df793",
+            "fn": "requestAndApproveExecution(MetaTransaction)",
+            "actions": [
+              "SIGN_META_REQUEST_AND_APPROVE"
+            ],
+            "handlers": [
+              "transfer(address,uint256)"
+            ]
+          }
+        ]
+      }
+    ],
+    "whitelist": [
+      {
+        "fn": "transfer(address,uint256)",
+        "selector": "0xa9059cbb",
+        "targets": [
+          "0xBaBaa17F0e798F6C2b005558A77909eb831493dd"
+        ]
+      }
+    ],
+    "pending": [
+      {
+        "txId": 5,
+        "operation": "BROADCASTER_UPDATE",
+        "releaseTime": 1796583011,
+        "requester": "0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc",
+        "target": "0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F",
+        "newBroadcaster": "0x5CCbbA6b6132522549E661A467e31Aa2F23Fb8EC"
+      }
+    ],
+    "block": 67887868,
+    "now": 1796499442
+  },
+  "refused": [
+    {
+      "label": "founder tries to move the account's tokens to their own wallet (NoPermission)",
+      "tx": "0xb761089ed09fdcc622ba4071d760f9742477fc35df1a881692a3432d8e4340f4",
+      "status": "reverted",
+      "block": 67873588,
+      "gasUsed": "45774",
+      "says": "NoPermission(\"0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc\")"
+    },
+    {
+      "label": "founder approves the plan change before the timelock (BeforeReleaseTime)",
+      "tx": "0x43c80865af8bab784a8e1cb9560b47307b9f065d573b778ec73d4b7f280119d4",
+      "status": "reverted",
+      "block": 67873729,
+      "gasUsed": "70936",
+      "says": "BeforeReleaseTime(1796583011, 1796496614)"
+    }
+  ],
+  "scripted": [
+    "0x406987241ce55e62ee4e2d444bdd9efe4260e33fed34f2b5922956ae93fe9bc1"
+  ],
+  "attempts": {
+    "early": {
+      "refused": true,
+      "says": "OffPlan(\"too early\")"
+    },
+    "big": {
+      "refused": true,
+      "says": "OffPlan(\"tranche too big\")"
+    },
+    "elsewhere": {
+      "refused": true,
+      "says": "OffPlan(\"tranche must come to the plan\")"
+    },
+    "talkedDown": {
+      "refused": true,
+      "says": "OffPlan(\"floor below limit\")"
+    },
+    "founderRelays": {
+      "refused": true,
+      "says": "OffPlan(\"only the agent\")"
+    },
+    "founderSigns": {
+      "refused": true,
+      "says": "OffPlan(\"not signed by the agent\")"
+    },
+    "drain": {
+      "refused": true,
+      "says": "NoPermission(\"0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc\")"
+    },
+    "changeNow": {
+      "refused": true,
+      "says": "BeforeReleaseTime(1796583011, 1796499446)"
+    }
+  },
+  "readAt": 1796499446,
+  "testnet": true,
+  "explorer": "https://sepolia.basescan.org"
+}

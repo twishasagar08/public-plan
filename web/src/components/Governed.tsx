@@ -1,13 +1,12 @@
 import { duration, short, when } from "../lib/format";
 import type { Governance, Role } from "../lib/governance";
-import { onBase, type PlanData } from "../lib/planData";
-
-const BASESCAN = "https://basescan.org";
+import { explorer, type PlanData } from "../lib/planData";
 
 function Addr({ d, id, name }: { d: PlanData; id: string; name?: string }) {
   const text = name ? <>{name} <span className="dim">{short(id)}</span></> : short(id);
-  if (!onBase(d)) return <span className="addr" title={id}>{text}</span>;
-  return <a className="addr" href={`${BASESCAN}/address/${id}`} target="_blank" rel="noreferrer" title={id}>{text}</a>;
+  const x = explorer(d);
+  if (!x) return <span className="addr" title={id}>{text}</span>;
+  return <a className="addr" href={`${x}/address/${id}`} target="_blank" rel="noreferrer" title={id}>{text}</a>;
 }
 
 /** What each role is for in this plan, in the holder's words. */
@@ -68,7 +67,7 @@ export default function Governed({ d, g, now }: { d: PlanData; g: Governance; no
     [d.account.toLowerCase()]: "the account",
   };
   const roles = [...g.roles].sort((a, b) => (ORDER.indexOf(a.name) + 99) % 99 - (ORDER.indexOf(b.name) + 99) % 99);
-  const live = d.source === "live";
+  const live = d.source !== "recorded";
   return (
     <section className="governed panel reveal" aria-labelledby="governed-h">
       <div className="gov-head">

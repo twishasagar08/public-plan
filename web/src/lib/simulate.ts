@@ -1,7 +1,7 @@
 // Tries each off-plan move against the deployed contracts with eth_call: nothing is signed or sent, but the answer
 // is the contracts' own, from the chain as it is right now.
 import { decodeErrorResult, encodeAbiParameters, encodeFunctionData, keccak256, parseAbi, toHex, type Address, type Hex, type PublicClient } from "viem";
-import type { PlanData } from "./planData.js";
+import type { PlanData, Refused } from "./planData.js";
 
 const abi = parseAbi([
   "struct TxParams { address requester; address target; uint256 value; uint256 gasLimit; bytes32 operationType; bytes4 executionSelector; bytes executionParams; }",
@@ -62,15 +62,36 @@ export async function attempt(client: PublicClient, d: PlanData, which: Attempt)
     await client.call({ account: calls[which].from, to: calls[which].to, data: calls[which].data });
     return { refused: false, says: "the call would go through" };
   } catch (e) {
-    const raw = findData(e);
-    if (!raw) return { refused: true, says: (e as Error).message.split("\n")[0] };
+    return decodeRevert(e);
+  }
+}
+
+/** The contracts' own words for a failed call: a known custom error decoded, else the raw selector or message. */
+export function decodeRevert(e: unknown): Answer {
+  const raw = findData(e);
+  if (!raw) return { refused: true, says: (e as Error).message.split("\n")[0] };
+  try {
+    const r = decodeErrorResult({ abi, data: raw });
+    return { refused: true, says: `${r.errorName}(${r.args?.map((a) => (typeof a === "string" ? JSON.stringify(a) : String(a))).join(", ") ?? ""})`, raw };
+  } catch {
+    return { refused: true, says: `reverted with ${raw.slice(0, 10)}`, raw };
+  }
+}
+
+/** Reads a transaction that was sent and refused: its receipt from the chain, and the revert it gave, re-run with
+ *  eth_call against the state just before its block. */
+export async function readRefused(client: PublicClient, label: string, hash: Hex): Promise<Refused> {
+  const [tx, receipt] = await Promise.all([client.getTransaction({ hash }), client.getTransactionReceipt({ hash })]);
+  const out: Refused = { label, tx: hash, status: receipt.status, block: Number(receipt.blockNumber), gasUsed: String(receipt.gasUsed) };
+  if (receipt.status === "reverted" && tx.to) {
     try {
-      const r = decodeErrorResult({ abi, data: raw });
-      return { refused: true, says: `${r.errorName}(${r.args?.map((a) => (typeof a === "string" ? JSON.stringify(a) : String(a))).join(", ") ?? ""})`, raw };
-    } catch {
-      return { refused: true, says: `reverted with ${raw.slice(0, 10)}`, raw };
+      await client.call({ account: tx.from, to: tx.to, data: tx.input, gas: tx.gas, blockNumber: receipt.blockNumber - 1n });
+    } catch (e) {
+      const a = decodeRevert(e);
+      if (a.raw) out.says = a.says; // only a decoded revert, not an RPC error
     }
   }
+  return out;
 }
 
 function findData(e: unknown): Hex | undefined {

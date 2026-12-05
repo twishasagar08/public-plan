@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { eth, price, short, when } from "../lib/format";
-import type { PlanData } from "../lib/planData";
+import { explorer, type PlanData } from "../lib/planData";
 
 const TAG = /^(OPEN|NOTE|VERDICT|Q:(0x[0-9a-fA-F]{40})):\s*/;
 const KIND: Record<string, string> = { OPEN: "opens the book", NOTE: "note", VERDICT: "verdict" };
@@ -24,6 +24,7 @@ export default function Book({ d, initial }: { d: PlanData; initial?: number }) 
   }, [d.books, tranche]);
   if (!posts.length) return null;
 
+  const x = explorer(d); // a public chain: each post links to its transaction
   const seller = d.agent.toLowerCase();
   const isSeller = (a: string) => a.toLowerCase() === seller;
   const persona = (a: string) => d.personas?.[a.toLowerCase()];
@@ -58,6 +59,7 @@ export default function Book({ d, initial }: { d: PlanData; initial?: number }) 
               <li key={p.tx + p.text.slice(0, 12)} className={`${own ? "seller" : "buyer"} ${m?.[1] === "VERDICT" ? "verdict" : ""}`}>
                 <div className="meta label">
                   <b>{who(p.from)}</b> {kind} · {when(p.time)}
+                  {x && <> · <a className="addr" href={`${x}/tx/${p.tx}`} target="_blank" rel="noreferrer">tx</a></>}
                   {!own && BigInt(p.amount) > 0n && <span className="said"> · {eth(p.amount, 3)} ETH up to {price(p.priceWad)}</span>}
                 </div>
                 <p>{m ? p.text.slice(m[0].length) : p.text}</p>

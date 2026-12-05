@@ -54,3 +54,4 @@
 }
 @media (max-width: 520px) { .parts { grid-template-columns: 1fr; } }
 .stage { scroll-margin: 84px 0 16px; } /* clears the fixed nav when a tap scrolls the answer into view */
+.how-run { margin: 6px 0 26px; }

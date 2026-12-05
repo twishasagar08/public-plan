@@ -1,7 +1,7 @@
-// Reads a Public Plan from Base: the plan's terms, every sale with the agent's published reason, and every plan
+// Reads a Public Plan from Base or Base Sepolia: the plan's terms, every sale with the agent's published reason, and every plan
 // change waiting out its cooling-off. Plain viem, so the site (live) and the agent's snapshot script share it.
 import { createPublicClient, getAddress, http, keccak256, parseAbi, parseAbiItem, toHex, type Address, type Hex, type PublicClient } from "viem";
-import { base } from "viem/chains";
+import { base, baseSepolia } from "viem/chains";
 import type { Governance } from "./governance.js";
 
 export const planAbi = parseAbi([
@@ -52,6 +52,7 @@ export type Sale = {
   tx: Hex;
   settleTx: Hex | null;
   time: number;
+  block?: number;
 };
 
 /** One post in a tranche's public book: buyers' offers and answers, the agent's questions and verdicts. */
@@ -69,10 +70,21 @@ export type Change = {
   resolvedAt: number | null; // when it completed or was cancelled
   adoption: boolean; // the setup key handing the account to the first plan
   tx: Hex;
+  releaseFromAccount?: boolean; // releaseAt is the account's own record (getTransaction), not request time + timelock
+};
+
+/** A transaction the deployment script sent on a public chain and expected to fail; its outcome is read back from the chain. */
+export type Refused = {
+  label: string;
+  tx: Hex;
+  status?: "reverted" | "success"; // from the receipt
+  block?: number;
+  gasUsed?: string;
+  says?: string; // the revert, re-run with eth_call at the transaction's block and decoded
 };
 
 export type PlanData = {
-  source: "live" | "recorded";
+  source: "live" | "recorded" | "snapshot"; // snapshot: a saved read of a public chain, shown when the RPC cannot be read
   fork?: boolean; // live, but read from a fork of Base: no Basescan pages
   label: string;
   chainId: number;
@@ -98,6 +110,11 @@ export type PlanData = {
   bids: Bid[];
   now: number;
   block: number;
+  explorer?: string; // block explorer for this chain (sepolia.basescan.org), set only for a public chain
+  testnet?: boolean;
+  readAt?: number; // unix time a snapshot was saved
+  refused?: Refused[];
+  scripted?: Hex[]; // sales the deployment script sent (deployments/*.links.md "ALLOWED"), not the AI agent
   rpc?: string; // set when read live, so pages can ask the chain more questions
   attempts?: Record<string, { refused: boolean; says: string }>; // recorded answers to off-plan moves
   personas?: Record<string, string>; // lower-case address -> name of one of our own demo buyer agents
@@ -106,18 +123,31 @@ export type PlanData = {
   governance?: Governance; // the Bloxchain account's roles, guard whitelist and pending operations, read with @bloxchain/sdk
 };
 
-export function baseClient(rpc = "https://mainnet.base.org"): PublicClient {
-  return createPublicClient({ chain: base, transport: http(rpc) }) as PublicClient;
+export const chainOf = (chainId = 8453) => (chainId === baseSepolia.id ? baseSepolia : base);
+
+export function baseClient(rpc = "https://mainnet.base.org", chainId = 8453): PublicClient {
+  // JSON-RPC batches: a page load makes dozens of reads, and public RPCs rate-limit by request
+  return createPublicClient({ chain: chainOf(chainId), transport: http(rpc, { batch: { batchSize: 20, wait: 20 }, retryCount: 4 }) }) as PublicClient;
 }
 
-/** Logs in parallel chunks: public RPCs cap the block range of eth_getLogs. */
+/** Where event logs are read, when not from the main client: public RPCs cap eth_getLogs ranges very differently
+ *  (sepolia.base.org allows 200 blocks, publicnode 50,000), so logs can come from another endpoint of the same chain. */
+export type LogSource = { client: PublicClient; step: bigint };
+
+/** Logs in chunks of `step` blocks, at most four requests at a time. */
 async function logsFrom<T>(fromBlock: bigint, toBlock: bigint, get: (from: bigint, to: bigint) => Promise<T[]>, step = 9_000n) {
   const ranges: [bigint, bigint][] = [];
   for (let b = fromBlock; b <= toBlock; b += step + 1n) ranges.push([b, b + step < toBlock ? b + step : toBlock]);
-  return (await Promise.all(ranges.map(([a, b]) => get(a, b)))).flat();
+  const out: T[][] = new Array(ranges.length);
+  for (let i = 0; i < ranges.length; i += 4) {
+    const part = await Promise.all(ranges.slice(i, i + 4).map(([a, b]) => get(a, b)));
+    part.forEach((p, k) => (out[i + k] = p));
+  }
+  return out.flat();
 }
 
-export async function readPlanData(client: PublicClient, plan: Address, deployBlock: number, label = "live on Base"): Promise<PlanData> {
+export async function readPlanData(client: PublicClient, plan: Address, deployBlock: number, label = "live on Base", logSource?: LogSource): Promise<PlanData> {
+  const logClient = logSource?.client ?? client, step = logSource?.step ?? 9_000n;
   const r = <T>(functionName: string) => client.readContract({ address: plan, abi: planAbi, functionName } as never) as Promise<T>;
   const [account, token, agent, start, interval, tranches, trancheMax, minPriceWad, sold, nextAt, head] = await Promise.all([
     r<Address>("account"), r<Address>("token"), r<Address>("agent"), r<bigint>("start"), r<number>("interval"), r<number>("tranches"),
@@ -133,7 +163,7 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
   ]);
 
   const from = BigInt(deployBlock);
-  const planLogs = await logsFrom(from, head.number, (a, b) => client.getContractEvents({ address: plan, abi: planAbi, fromBlock: a, toBlock: b }));
+  const planLogs = await logsFrom(from, head.number, (a, b) => logClient.getContractEvents({ address: plan, abi: planAbi, fromBlock: a, toBlock: b }), step);
   const times = new Map<bigint, number>();
   const timeOf = async (bn: bigint) => {
     if (!times.has(bn)) times.set(bn, Number((await client.getBlock({ blockNumber: bn })).timestamp));
@@ -159,6 +189,7 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
         tx: l.transactionHash,
         settleTx: null,
         time: await timeOf(l.blockNumber),
+        block: Number(l.blockNumber),
       });
     } else if (l.eventName === "Posted") {
       posts.push({ tranche: Number(a.tranche), from: a.from as Address, amount: String(a.amount), priceWad: String(a.priceWad), text: String(a.text), time: await timeOf(l.blockNumber), tx: l.transactionHash });
@@ -170,12 +201,13 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
 
   const bids: Bid[] = [];
   for (const sale of sales.filter((x) => x.auction)) {
-    const logs = await logsFrom(from, head.number, (a, b) => client.getLogs({ address: sale.auction!, event: bidSubmitted, fromBlock: a, toBlock: b }));
+    // bids can only follow the auction's own creation
+    const logs = await logsFrom(BigInt(sale.block ?? deployBlock), head.number, (a, b) => logClient.getLogs({ address: sale.auction!, event: bidSubmitted, fromBlock: a, toBlock: b }), step);
     for (const l of logs) bids.push({ auction: sale.auction!, owner: l.args.owner as Address, price: String(l.args.price), amount: String(l.args.amount), tx: l.transactionHash });
   }
 
   // plan changes: the request's ComponentEvent carries (current, proposed); TransactionEvents carry the status
-  const accountLogs = await logsFrom(from, head.number, (a, b) => client.getLogs({ address: account, events: [componentEvent, txEvent], fromBlock: a, toBlock: b }));
+  const accountLogs = await logsFrom(from, head.number, (a, b) => logClient.getLogs({ address: account, events: [componentEvent, txEvent], fromBlock: a, toBlock: b }), step);
   const requests = accountLogs.filter((l) => l.eventName === "ComponentEvent" && l.args.functionSelector === UPDATE_BROADCASTER_REQUEST);
   const statuses = accountLogs.filter((l) => l.eventName === "TransactionEvent");
   const changes: Change[] = [];
@@ -204,7 +236,7 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
   return {
     source: "live",
     label,
-    chainId: 8453,
+    chainId: client.chain?.id ?? 8453,
     plan, account, token, symbol, agent, owner,
     broadcaster: broadcasters[0],
     start: Number(start),
@@ -225,5 +257,15 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
   };
 }
 
-/** True only for the real Base mainnet deployment, whose transactions have Basescan pages. */
-export const onBase = (d: { source: string; fork?: boolean }) => d.source === "live" && !d.fork;
+/** The block explorer for this data, or null when its transactions exist only on a fork (no explorer pages). */
+export const explorer = (d: { explorer?: string; source: string; fork?: boolean; chainId: number }) =>
+  d.explorer ?? (d.source === "live" && !d.fork && d.chainId === 8453 ? "https://basescan.org" : null);
+
+/** Takes each pending change's release time from the account's own transaction record, when the governance read has it. */
+export function withAccountReleaseTimes(d: PlanData): PlanData {
+  for (const c of d.changes) {
+    const op = d.governance?.pending.find((p) => p.txId === c.txId);
+    if (op && c.status === "pending") Object.assign(c, { releaseAt: op.releaseTime, releaseFromAccount: true });
+  }
+  return d;
+}

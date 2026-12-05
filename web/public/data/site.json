@@ -1,11 +1,33 @@
 {
-  "live": null,
-  "snapshot": "/data/forklive.json",
+  "live": {
+    "deployment": "/data/base-sepolia.json",
+    "snapshot": "/data/base-sepolia-snapshot.json",
+    "rpc": "https://sepolia.base.org",
+    "logRpcs": [
+      [
+        "https://base-sepolia-rpc.publicnode.com",
+        49999
+      ],
+      [
+        "https://base-sepolia.gateway.tenderly.co",
+        49999
+      ],
+      [
+        "https://sepolia.base.org",
+        199
+      ]
+    ],
+    "explorer": "https://sepolia.basescan.org"
+  },
   "personas": {
     "0xd85867183a6306f87f54983e466f4fc81b7f8ffb": "Fund",
     "0x30556c2af2a3cfcd1ac0a8ba0cb9f0a2a72bfc33": "Bluffer",
     "0xb349505ae2bdde7aca52fd16a18c078704bfa844": "Manipulator",
     "0xf0e2452537d210b828d68be9a1e2eea06f1b955b": "Outside test (posted by hand)"
   },
-  "books": "forklive"
+  "books": "forklive",
+  "recorded": {
+    "snapshot": "/data/forklive.json",
+    "date": "5 Dec 2026"
+  }
 }

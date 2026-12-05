@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import gsap from "gsap";
 import { Unlock } from "../components/motion";
 import { short } from "../lib/format";
-import { onBase } from "../lib/planData";
-import { usePlan } from "../lib/usePlan";
+import RunSwitch from "../components/RunSwitch";
+import { explorer, type PlanData } from "../lib/planData";
+import { getTestnet, usePlan, type Testnet } from "../lib/usePlan";
 import "./proof.css";
 
 const REPO = "https://github.com/twishasagar08/public-plan";
@@ -34,6 +35,33 @@ const SPONSORS = [
   ["Uniswap", "Every tranche is sold on Uniswap: SwapRouter02 for one swap, or a Continuous Clearing Auction from the CCA factory with a floor the agent sets from the public book, never below the plan's limit price. The contract builds the swap itself, paid straight to the account. The agent also shows the model the Uniswap Trading API's price impact; the checks in code use on-chain quotes."],
   ["Bloxchain", "The tokens sit in a Bloxchain BasicAccount. Role-based access gives the agent one permission, the plan contract is the only broadcaster, and the account's timelock is the public cooling-off for any change."],
 ];
+
+function Addr({ d, id, children }: { d: PlanData; id: string; children?: React.ReactNode }) {
+  const x = explorer(d);
+  return x ? <a className="addr" href={`${x}/address/${id}`} target="_blank" rel="noreferrer">{children ?? id}</a> : <span className="addr">{children ?? id}</span>;
+}
+
+/** Every transaction the testnet deployment sent, from deployments/base-sepolia.links.md (copied at build time). */
+function DeployTxs({ x }: { x: string }) {
+  const [net, setNet] = useState<Testnet | null>(null);
+  useEffect(() => { getTestnet().then(setNet).catch(() => undefined); }, []);
+  if (!net) return null;
+  return (
+    <div className="panel reveal deploy-txs">
+      <h3>Every transaction the deployment sent</h3>
+      <p className="muted small">From deployments/base-sepolia.links.md, written by scripts/testnet/deploy.sh. Sales and bids the agent sends later are read from the plan's events on the Plan page.</p>
+      <ol>
+        {net.txs.map((t) => (
+          <li key={t.hash} className={t.kind}>
+            <span className="tag label">{t.kind === "step" ? "setup" : t.kind}</span>
+            <span>{t.label}</span>
+            <a className="addr" href={`${x}/tx/${t.hash}`} target="_blank" rel="noreferrer">{short(t.hash)}</a>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
 
 export default function Proof() {
   const d = usePlan();
@@ -80,19 +108,29 @@ cd ../agent && npm install && npm test   # the agent's checks and the buyer brie
           ))}
         </div>
 
+        <h2 className="sub reveal">The run on the Plan page</h2>
+        <div className="proof-run"><RunSwitch d={d} /></div>
         {d && (
           <>
-            <h2 className="sub reveal">The run on the Plan page</h2>
             <div className="panel reveal addrs">
-              <p className="muted">{d.label}. {onBase(d) ? "Every address links to Basescan." : "These addresses exist on the fork, not on a public chain. The README links the public testnet deployment."}</p>
+              <p className="muted">
+                {d.testnet
+                  ? "The Plan page shows the plan deployed on Base Sepolia, a public testnet (chain 84532), selling PPTEST, a test token. Your browser reads it: the plan's state, balances and the account's roles from sepolia.base.org, and the plan's events (each sale with the agent's reason, auctions, bids, plan changes) from a public Base Sepolia endpoint that allows wide eth_getLogs ranges (sepolia.base.org allows 200 blocks). New tranches show up as their events land. If the chain cannot be read, the page shows the last read saved when the site was built, with its time. Every address and transaction links to sepolia.basescan.org."
+                  : `${d.label}. These addresses exist on the fork, not on a public chain, so they have no explorer pages. The live testnet deployment is under "Live · Base Sepolia".`}
+              </p>
               <dl>
-                <div><dt className="label">Bloxchain account</dt><dd className="addr">{d.account}</dd></div>
-                <div><dt className="label">Plan contract</dt><dd className="addr">{d.plan}</dd></div>
-                <div><dt className="label">Agent key</dt><dd className="addr">{d.agent}</dd></div>
-                <div><dt className="label">Token</dt><dd className="addr">{d.symbol} {short(d.token)}</dd></div>
+                <div><dt className="label">Bloxchain account</dt><dd><Addr d={d} id={d.account} /></dd></div>
+                <div><dt className="label">Plan contract</dt><dd><Addr d={d} id={d.plan} /></dd></div>
+                <div><dt className="label">Agent key</dt><dd><Addr d={d} id={d.agent} /></dd></div>
+                <div><dt className="label">Token</dt><dd><Addr d={d} id={d.token}>{d.symbol} {short(d.token)}</Addr></dd></div>
               </dl>
-              {d.snapshot && <a className="btn ghost" href={d.snapshot} target="_blank" rel="noreferrer">The raw data, as JSON</a>}
+              <div className="raw">
+                {d.testnet && <a className="btn ghost" href="/data/base-sepolia.json" target="_blank" rel="noreferrer">The deployment record, as JSON</a>}
+                {d.testnet && <a className="btn ghost" href="/data/base-sepolia-snapshot.json" target="_blank" rel="noreferrer">The last saved read, as JSON</a>}
+                {d.snapshot && !d.testnet && <a className="btn ghost" href={d.snapshot} target="_blank" rel="noreferrer">The raw data, as JSON</a>}
+              </div>
             </div>
+            {d.testnet && explorer(d) && <DeployTxs x={explorer(d)!} />}
           </>
         )}
       </div>

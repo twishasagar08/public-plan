@@ -24,3 +24,14 @@
   .test { grid-template-columns: 26px 1fr; }
   .gas { grid-column: 2; }
 }
+.proof-run { margin: -8px 0 22px; }
+.addrs dd .addr { overflow-wrap: anywhere; }
+.addrs .raw { display: flex; flex-wrap: wrap; gap: 12px; }
+.deploy-txs { margin-top: 18px; }
+.deploy-txs h3 { margin: 0 0 8px; }
+.deploy-txs ol { list-style: none; margin: 18px 0 0; padding: 0; display: grid; }
+.deploy-txs li { display: grid; grid-template-columns: 84px 1fr auto; gap: 14px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--line); font-size: 0.92rem; color: #b9c0cf; }
+.deploy-txs .tag { color: var(--dim); }
+.deploy-txs li.refused .tag { color: var(--red); }
+.deploy-txs li.allowed .tag { color: var(--mint); }
+@media (max-width: 600px) { .deploy-txs li { grid-template-columns: 1fr auto; } .deploy-txs .tag { grid-column: 1 / -1; } }

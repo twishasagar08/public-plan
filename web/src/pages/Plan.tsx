@@ -2,18 +2,18 @@ import { useState } from "react";
 import Book from "../components/Book";
 import Governed from "../components/Governed";
 import { Unlock } from "../components/motion";
+import RunSwitch, { source } from "../components/RunSwitch";
 import { duration, eth, price, short, tokens, when } from "../lib/format";
-import { onBase, type Change, type PlanData, type Sale } from "../lib/planData";
+import { explorer, type Change, type PlanData, type Sale } from "../lib/planData";
 import { useClock, usePlan } from "../lib/usePlan";
 import "./plan.css";
 
-const BASESCAN = "https://basescan.org";
-
 function Link({ d, kind, id, children }: { d: PlanData; kind: "tx" | "address"; id: string; children?: React.ReactNode }) {
   const text = children ?? short(id);
-  // a recorded fork run never touched Base itself, so its hashes would be dead links
-  if (!onBase(d)) return <span className="addr" title={id}>{text}</span>;
-  return <a className="addr" href={`${BASESCAN}/${kind}/${id}`} target="_blank" rel="noreferrer" title={id}>{text}</a>;
+  // a recorded fork run never touched a public chain, so its hashes would be dead links
+  const x = explorer(d);
+  if (!x) return <span className="addr" title={id}>{text}</span>;
+  return <a className="addr" href={`${x}/${kind}/${id}`} target="_blank" rel="noreferrer" title={id}>{text}</a>;
 }
 
 const raised = (d: PlanData) => d.sales.reduce((s, x) => s + BigInt(x.proceeds ?? "0"), 0n);
@@ -64,9 +64,17 @@ function Dial({ d, now, pick, onPick }: { d: PlanData; now: number; pick: number
   );
 }
 
+/** A countdown that shows its seconds, so a live one visibly ticks. */
+function hms(sec: number) {
+  const t = Math.max(0, Math.floor(sec)), p = (n: number) => String(n).padStart(2, "0");
+  const d = Math.floor(t / 86400), h = Math.floor((t % 86400) / 3600), m = Math.floor((t % 3600) / 60);
+  return `${d ? `${d}d ` : ""}${p(h)}h ${p(m)}m ${p(t % 60)}s`;
+}
+
 function SaleCard({ d, s }: { d: PlanData; s: Sale }) {
   const p = salePrice(s), limit = BigInt(d.minPriceWad);
   const over = p ? Number(p) / Number(limit) : 0;
+  const scripted = d.scripted?.some((h) => h.toLowerCase() === s.tx.toLowerCase());
   return (
     <article className="sale panel reveal" key={s.index}>
       <header>
@@ -76,7 +84,11 @@ function SaleCard({ d, s }: { d: PlanData; s: Sale }) {
       </header>
       <blockquote>
         <p>{s.reason}</p>
-        <cite className="label">the agent's reason, published on-chain with the sale</cite>
+        <cite className="label">
+          {scripted
+            ? "the reason published on-chain with the sale; this tranche was signed with the agent key by the deployment script (SellTranche.s.sol), not decided by the AI agent"
+            : "the agent's reason, published on-chain with the sale"}
+        </cite>
       </blockquote>
       <dl>
         <div><dt className="label">Offered</dt><dd>{tokens(s.amount)} {d.symbol}</dd></div>
@@ -109,6 +121,7 @@ function ChangeRow({ d, c, now }: { d: PlanData; c: Change; now: number }) {
     );
   }
   const left = c.releaseAt - now, total = c.releaseAt - c.requestedAt;
+  const ticking = d.source !== "recorded" && c.status === "pending" && left > 0;
   const k = c.status === "pending" ? Math.min(1, Math.max(0, 1 - left / total)) : 1;
   const r = 34, L = Math.PI * r;
   return (
@@ -117,16 +130,19 @@ function ChangeRow({ d, c, now }: { d: PlanData; c: Change; now: number }) {
         <path d="M 6 40 A 34 34 0 0 1 74 40" fill="none" stroke="var(--line)" strokeWidth="6" />
         <path d="M 6 40 A 34 34 0 0 1 74 40" fill="none" stroke="var(--shadow)" strokeWidth="6" strokeDasharray={`${k * L} ${L}`} />
       </svg>
-      <span className="label">{c.status === "pending" ? "proposed change, cooling off" : c.status}</span>
+      <span className="label">{c.status === "pending" ? `proposed change #${c.txId}, cooling off` : c.status}</span>
+      {ticking && <div className="countdown brass" aria-label={`Can take effect in ${duration(left)}`}>{hms(left)}</div>}
       <h3>Swap this plan for <Link d={d} kind="address" id={c.to} /></h3>
       <p className="muted">
         {c.status === "pending"
           ? left > 0
-            ? `Anyone can read the new plan before it can act. It cannot take effect for another ${duration(left)}${d.source === "live" ? "" : " (at the time of recording)"}.`
+            ? `Anyone can read the new plan before it can act. It cannot take effect for another ${duration(left)}${d.source === "recorded" ? " (at the time of recording)" : ""}.`
             : "The cooling-off has passed; the owner may now approve it."
           : c.status === "completed" ? `Took effect ${c.resolvedAt ? when(c.resolvedAt) : ""}.` : "Withdrawn by the owner."}
       </p>
-      <p className="label">requested {when(c.requestedAt)} · earliest {when(c.releaseAt)} · <Link d={d} kind="tx" id={c.tx} /></p>
+      <p className="label">
+        requested {when(c.requestedAt)} · earliest {when(c.releaseAt)}{c.releaseFromAccount ? " (the account's own release time)" : ""} · <Link d={d} kind="tx" id={c.tx} />
+      </p>
     </div>
   );
 }
@@ -145,17 +161,19 @@ function thinBook(d: PlanData) {
 
 export default function Plan() {
   const d = usePlan();
-  const now = useClock(d?.source === "live" ? d.now : undefined) || d?.now || 0;
+  const now = useClock(d);
   const [pick, setPick] = useState<number | null>(null);
-  if (!d) return <section className="page wrap"><p className="label loading">Reading the plan from Base…</p></section>;
+  if (!d) return <section className="page wrap"><RunSwitch d={null} /><p className="label loading">Reading the plan from the chain…</p></section>;
 
   const picked = d.sales.find((s) => s.index === (pick ?? d.sales.at(-1)?.index));
   const due = d.nextAt - now;
+  const pending = d.changes.filter((c) => c.status === "pending" && !c.adoption).sort((a, b) => a.releaseAt - b.releaseAt)[0];
   return (
     <section className="page plan-page">
       <div className="wrap">
         <div className="plan-head">
           <div>
+            <RunSwitch d={d} />
             <span className={`chip ${d.source}`}><span className="dot" />{d.label}</span>
             <Unlock text="A founder's sale, readable by anyone" />
             <p className="lede muted">
@@ -165,9 +183,11 @@ export default function Plan() {
           </div>
           <div className="stats">
             <div><span className="label">Tranches sold</span><b>{d.sold}<small> / {d.tranches}</small></b></div>
-            <div><span className="label">ETH raised</span><b className="mint">{eth(raised(d), 3)}</b></div>
+            <div><span className="label">ETH raised</span><b className="mint">{eth(raised(d), 4)}</b></div>
+            <div><span className="label">WETH in the account</span><b className="mint">{eth(d.balances.weth, 4)}</b><span className="label held-eth">+ {eth(d.balances.eth, 4)} ETH held</span></div>
             <div><span className="label">{d.symbol} still held</span><b>{tokens(d.balances.token)}</b></div>
             <div><span className="label">Next tranche</span><b className="brass">{d.sold >= d.tranches ? "done" : due > 0 ? duration(due) : "due now"}</b></div>
+            <div><span className="label">Plan change in</span><b className="brass">{pending ? (pending.releaseAt - now > 0 ? duration(pending.releaseAt - now) : "now") : "none filed"}</b></div>
           </div>
         </div>
 
@@ -198,10 +218,34 @@ export default function Plan() {
         <div className="sales">{[...d.sales].reverse().map((s) => <SaleCard key={s.index} d={d} s={s} />)}</div>
         {thinBook(d) && <p className="note muted reveal">{thinBook(d)}</p>}
 
+        {d.refused && d.refused.length > 0 && (
+          <>
+            <h2 className="sub reveal">Refused on Base Sepolia, as real transactions</h2>
+            <div className="refused">
+              {d.refused.map((r) => (
+                <div key={r.tx} className="panel reveal refusal">
+                  <span className="label">{r.status === "reverted" ? "reverted on-chain" : r.status ?? "receipt not read"}{r.block ? ` · block ${r.block.toLocaleString("en-US")}` : ""}{r.gasUsed ? ` · ${Number(r.gasUsed).toLocaleString("en-US")} gas` : ""}</span>
+                  <h3>{r.says ? r.label.replace(/\s*\([A-Za-z]+\)$/, "") : r.label}</h3>
+                  {r.says && <code>{r.says}</code>}
+                  {r.says?.match(/^BeforeReleaseTime\((\d+), (\d+)\)/) && (() => {
+                    const [, rel, at] = r.says!.match(/^BeforeReleaseTime\((\d+), (\d+)\)/)!;
+                    return <p className="muted small">Sent at {when(Number(at))}; the account allows it from {when(Number(rel))}.</p>;
+                  })()}
+                  <p className="label"><Link d={d} kind="tx" id={r.tx} /></p>
+                </div>
+              ))}
+            </div>
+            <p className="note muted reveal">
+              The deployment script sent these on purpose to show the account refusing them. The status and gas come from each receipt;
+              the error is the transaction re-run with eth_call at the block before it.
+            </p>
+          </>
+        )}
+
         <h2 className="sub reveal">Changes to the plan</h2>
         <div className="changes">{[...d.changes].reverse().map((c) => <ChangeRow key={c.txId} d={d} c={c} now={now} />)}</div>
         <p className="note muted reveal">
-          Read at block {d.block.toLocaleString("en-US")}. {onBase(d) ? "Live from Base mainnet." : d.fork ? "Live from a fork of Base mainnet: the same contracts, read as they run, so the transactions have no Basescan pages." : "This is a recorded run: the same contracts on a fork of Base mainnet, so its transactions have no Basescan pages."}
+          {source(d)}{d.testnet ? " Every address and transaction links to sepolia.basescan.org." : ""}
         </p>
       </div>
     </section>
