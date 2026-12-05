@@ -15,8 +15,8 @@ set -a; . ./.env; . ~/projects/.cache/keys/twisha-base.env; set +a
 OWNER_PK=$TWISHA_PK DEPLOY_NAME=dryrun forge script script/ProposeChange.s.sol --rpc-url $R --broadcast --slow 2>&1 | grep -E "proposed|Error"
 cd $here/../..
 set -a; . ~/projects/.cache/keys/free.env; set +a
-export DEPLOY_NAME=dryrun RPC_URL=$R LLM_CACHE=off SELLER_PROVIDER=groq SELLER_MODEL=openai/gpt-oss-120b BUYER_PROVIDER=groq \
-  BUYER_MODEL=openai/gpt-oss-120b BOOK_SECONDS=1200 REPLY_SECONDS=1200
+export DEPLOY_NAME=dryrun RPC_URL=$R LLM_CACHE=off SELLER_PROVIDER=groq SELLER_MODEL=${DRY_MODEL:-openai/gpt-oss-120b} BUYER_PROVIDER=groq \
+  BUYER_MODEL=${DRY_MODEL:-openai/gpt-oss-120b} BOOK_SECONDS=1200 REPLY_SECONDS=1200
 skip(){ cast rpc evm_increaseTime $1 --rpc-url $R >/dev/null; cast rpc evm_mine --rpc-url $R >/dev/null; }
 # anvil suggests a 1 gwei priority fee (Base suggests ~0.001), which small wallets cannot cover on the fork,
 # so top them up here and price the gas they really used at Base's rates at the end (gas-report.ts)
