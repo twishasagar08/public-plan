@@ -100,11 +100,49 @@ one per 24 hours):
 
 - **The token is a test token.** The pool's only liquidity is the founder's own, so the sale shows the contracts at
   work, not a market.
-- **The sale is signed by a script, not the agent.** `SellTranche.s.sol` signs the agent's meta-transaction with
-  `PlanSetup._signedTransfer`, as the fork tests do. The agent CLI (`agent/src/chain.ts`, `agent/src/config.ts`) is
-  wired to Base mainnet, so it does not run against this deployment as it stands. The site's "try to break it" calls
-  (`web/src/lib/simulate.ts`) now run against this deployment on Base Sepolia (`web/src/pages/How.tsx:114`).
-- **No book and no auction on testnet.** There is no book, no buyer agents and no auction here: one tranche is sold by
-  swap.
+- **Tranche 1 was signed by a script; tranche 2 by the agent.** `SellTranche.s.sol` sold tranche 1 with
+  `PlanSetup._signedTransfer`, as the fork tests do. Tranche 2 was decided and sold by the agent CLI itself (see below).
+  The site's "try to break it" calls (`web/src/lib/simulate.ts`) run against this deployment on Base Sepolia
+  (`web/src/pages/How.tsx:114`).
+- **One buyer, and it is ours.** The only bidder in the tranche 2 auction is a throwaway wallet the founder funded with
+  0.01 test ETH. It bid in the public CCA but did not post in the book, so the agent's empty-book path decided.
 - **The plan change stays pending.** The proposed change waits out its 1-day timelock. The founder can approve it with
   `updateBroadcasterDelayedApproval(txId)` after the release time, or cancel it with `updateBroadcasterCancellation(txId)`.
+
+## The agent on Base Sepolia (recorded 2026-12-06 IST, 2026-12-05 20:24 UTC)
+
+The agent CLI picks its Uniswap addresses from the deployment's `chainId` (`agent/src/config.ts`, `NETWORKS`) and stops
+if the RPC serves another chain (`assertChain` in `agent/src/chain.ts`). Base Sepolia makes a block every 0.2 s
+(1000 blocks took 200 s), so the plan's shortest auction, 500 blocks, lasts about 100 s here, not 17 minutes. Its public
+RPC caps `eth_getLogs` at 200 blocks; the agent reads logs in chunks (`logsInChunks`).
+
+```
+cd agent
+set -a; . ./.env; set +a   # AGENT_PK; also set OPENAI_API_KEY
+export DEPLOY_NAME=base-sepolia RPC_URL=https://sepolia.base.org LLM_PROVIDER=openai LLM_CACHE=off REQUIRE_MODEL=1
+npx tsx src/cli.ts dry     # the model's decision for the next tranche, nothing sent
+npx tsx src/cli.ts tick    # opens the book; after BOOK_SECONDS (default 1800) with no offers, decides and sells
+npx tsx src/cli.ts settle  # after the auction's end block
+```
+
+What happened for tranche 2 (every transaction is in `deployments/base-sepolia.links.md`):
+
+1. The agent opened the book. Nobody posted in the 30 minutes it stayed open.
+2. The agent read the pool: the whole tranche would move the price 4.52%, above the 3x 1.50% a swap may cause, so the
+   allowed venues were auction and wait. gpt-5.4-mini chose a 1000-block auction; the plan created it through the
+   Uniswap CCA factory with the floor at the limit price, and the model's reason is in the `TrancheAuctioned` event.
+3. A founder-funded test wallet bid 0.003 ETH two ticks over the floor. The auction cleared at the floor
+   (`clearingPrice()` equals the floor). The sweep came to 1 wei under 0.003 ETH, so proceeds per token sold work out
+   one wei per 1e18 units under the limit price (84660593386 vs 84660593387), from the CCA's rounding.
+4. `settle` swept 0.002999999999999999 ETH to the account and returned 14,564.39 unsold PPTEST; the bidder exited and
+   claimed 35,435.61 PPTEST.
+5. Operator probe (not a model decision): the agent key asked for an auction one wei under the limit price. The plan
+   reverted it with `OffPlan("floor below limit")`.
+
+Why the empty-book path: in a rehearsal on an anvil fork of Base Sepolia, the same bidder posted an offer in the book
+and said the founder funded it. The desk (gpt-oss-20b on Groq) asked it to prove outside funding, then chose `wait`, so
+nothing sold. For the live run the bidder stayed out of the book and bid only in the public auction. A Groq dry run
+(`cli.ts dry`, gpt-oss-20b) on the live chain also chose an auction, 1000 blocks. Neither the rehearsal nor the
+dry run was saved, so this paragraph is the operator's account, not a recorded artifact.
+
+`REQUIRE_MODEL=1` stops a sale when the model gives no allowed decision, instead of letting the fixed rules sell.
