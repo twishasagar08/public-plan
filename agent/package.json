@@ -9,9 +9,10 @@
     "watch": "tsx --env-file-if-exists=.env src/cli.ts watch",
     "buyers": "tsx --env-file-if-exists=.env src/buyers-run.ts",
     "test": "tsx --test src/*.test.ts",
-    "abi": "node -e \"for (const [f, n] of [['PublicPlan.sol/PublicPlan', 'PublicPlan'], ['IBloxAccount.sol/IBloxAccount', 'IBloxAccount']]) require('fs').writeFileSync('abi/' + n + '.json', JSON.stringify(require('../contracts/out/' + f + '.json').abi, null, 1))\""
+    "abi": "node -e \"require('fs').writeFileSync('abi/PublicPlan.json', JSON.stringify(require('../contracts/out/PublicPlan.sol/PublicPlan.json').abi, null, 1))\""
   },
   "dependencies": {
+    "@bloxchain/sdk": "2.0.2",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

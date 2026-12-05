@@ -226,12 +226,12 @@
    {
     "name": "metaTx",
     "type": "tuple",
-    "internalType": "struct Blox.MetaTransaction",
+    "internalType": "struct EngineBlox.MetaTransaction",
     "components": [
      {
       "name": "txRecord",
       "type": "tuple",
-      "internalType": "struct Blox.TxRecord",
+      "internalType": "struct EngineBlox.TxRecord",
       "components": [
        {
         "name": "txId",
@@ -246,12 +246,12 @@
        {
         "name": "status",
         "type": "uint8",
-        "internalType": "enum Blox.TxStatus"
+        "internalType": "enum EngineBlox.TxStatus"
        },
        {
         "name": "params",
         "type": "tuple",
-        "internalType": "struct Blox.TxParams",
+        "internalType": "struct EngineBlox.TxParams",
         "components": [
          {
           "name": "requester",
@@ -303,7 +303,7 @@
        {
         "name": "payment",
         "type": "tuple",
-        "internalType": "struct Blox.PaymentDetails",
+        "internalType": "struct EngineBlox.PaymentDetails",
         "components": [
          {
           "name": "recipient",
@@ -332,7 +332,7 @@
      {
       "name": "params",
       "type": "tuple",
-      "internalType": "struct Blox.MetaTxParams",
+      "internalType": "struct EngineBlox.MetaTxParams",
       "components": [
        {
         "name": "chainId",
@@ -357,7 +357,7 @@
        {
         "name": "action",
         "type": "uint8",
-        "internalType": "enum Blox.TxAction"
+        "internalType": "enum EngineBlox.TxAction"
        },
        {
         "name": "deadline",
@@ -425,12 +425,12 @@
    {
     "name": "metaTx",
     "type": "tuple",
-    "internalType": "struct Blox.MetaTransaction",
+    "internalType": "struct EngineBlox.MetaTransaction",
     "components": [
      {
       "name": "txRecord",
       "type": "tuple",
-      "internalType": "struct Blox.TxRecord",
+      "internalType": "struct EngineBlox.TxRecord",
       "components": [
        {
         "name": "txId",
@@ -445,12 +445,12 @@
        {
         "name": "status",
         "type": "uint8",
-        "internalType": "enum Blox.TxStatus"
+        "internalType": "enum EngineBlox.TxStatus"
        },
        {
         "name": "params",
         "type": "tuple",
-        "internalType": "struct Blox.TxParams",
+        "internalType": "struct EngineBlox.TxParams",
         "components": [
          {
           "name": "requester",
@@ -502,7 +502,7 @@
        {
         "name": "payment",
         "type": "tuple",
-        "internalType": "struct Blox.PaymentDetails",
+        "internalType": "struct EngineBlox.PaymentDetails",
         "components": [
          {
           "name": "recipient",
@@ -531,7 +531,7 @@
      {
       "name": "params",
       "type": "tuple",
-      "internalType": "struct Blox.MetaTxParams",
+      "internalType": "struct EngineBlox.MetaTxParams",
       "components": [
        {
         "name": "chainId",
@@ -556,7 +556,7 @@
        {
         "name": "action",
         "type": "uint8",
-        "internalType": "enum Blox.TxAction"
+        "internalType": "enum EngineBlox.TxAction"
        },
        {
         "name": "deadline",

@@ -1,23 +1,18 @@
 import {
-  encodeAbiParameters,
-  encodeFunctionData,
-  keccak256,
-  parseAbi,
-  parseEventLogs,
-  toFunctionSelector,
-  toHex,
-  type Address,
-  type Hex,
-} from "viem";
-import { sign } from "viem/accounts";
-import { accountAbi, planAbi, type Chain } from "./chain.js";
+  EngineBlox,
+  GUARD_CONTROLLER_FUNCTION_SELECTORS,
+  GuardController,
+  MetaTransactionBuilder,
+  MetaTransactionSigner,
+  TxAction,
+} from "@bloxchain/sdk";
+import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbi, parseEventLogs, toHex, type Address, type Hex, type PublicClient } from "viem";
+import { base } from "viem/chains";
+import { planAbi, type Chain } from "./chain.js";
 import { BASE, type Config } from "./config.js";
 
-const META_TUPLE =
-  "(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))";
-const REQUEST_AND_APPROVE_EXECUTION = toFunctionSelector(`requestAndApproveExecution${META_TUPLE}`);
+// our own operation type for "move the plan's token out of the account"; PlanSetup.sol grants the agent this and nothing else
 const ERC20_TRANSFER_OP = keccak256(toHex("ERC20_TRANSFER"));
-const SIGN_META_REQUEST_AND_APPROVE = 3;
 const erc20Abi = parseAbi(["function balanceOf(address) view returns (uint256)", "function symbol() view returns (string)"]);
 const routerAbi = parseAbi([
   "function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96) params) payable returns (uint256)",
@@ -40,32 +35,29 @@ export async function readPlan(c: Chain, cfg: Config) {
   return { sold, tranches, nextAt, interval, trancheMax, minPriceWad, balance, symbol, now: block.timestamp, blockNumber: block.number };
 }
 
-/** The agent's signature on "move `amount` of the token from the account to the plan" (a Bloxchain meta-tx). */
+/** The agent's signature on "move `amount` of the token from the account to the plan" (a Bloxchain meta-tx).
+ * The account builds the record and its EIP-712 digest on-chain (the SDK wraps those views); the agent signs the digest. */
 export async function signTranche(c: Chain, cfg: Config, amount: bigint) {
   const { account, token, plan } = cfg.deployment;
-  const params = await c.pub.readContract({
-    address: account,
-    abi: accountAbi,
-    functionName: "createMetaTxParams",
-    args: [account, REQUEST_AND_APPROVE_EXECUTION, SIGN_META_REQUEST_AND_APPROVE, 3600n, 0n, c.signer.address],
-  });
-  const metaTx = (await c.pub.readContract({
-    address: account,
-    abi: accountAbi,
-    functionName: "generateUnsignedMetaTransactionForNew",
-    args: [
-      c.signer.address,
-      token,
-      0n,
-      0n,
-      ERC20_TRANSFER_OP,
-      "0xa9059cbb",
-      encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [plan, amount]),
-      params,
-    ],
-  })) as { message: Hex; signature: Hex };
-  metaTx.signature = await sign({ hash: metaTx.message, privateKey: cfg.agentPk, to: "hex" });
-  return metaTx;
+  const pub = c.pub as PublicClient;
+  const params = await new GuardController(pub, c.wallet, account, base).createMetaTxParams(
+    account,
+    GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR,
+    TxAction.SIGN_META_REQUEST_AND_APPROVE,
+    3600n, // valid for an hour from the block it is built in
+    0n,
+    c.signer.address,
+  );
+  const transfer = MetaTransactionBuilder.createTxParams(
+    c.signer.address,
+    token,
+    0n,
+    0n,
+    ERC20_TRANSFER_OP,
+    EngineBlox.ERC20_TRANSFER_SELECTOR,
+    encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [plan, amount]),
+  );
+  return new MetaTransactionSigner(pub, c.wallet, account, base).createSignedMetaTransactionForNew(transfer, params, c.signer.address, cfg.agentPk);
 }
 
 export async function sellBySwap(c: Chain, cfg: Config, amount: bigint, fee: number, quoteOut: bigint, minPriceWad: bigint, reason: string) {
