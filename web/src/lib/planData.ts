@@ -2,6 +2,7 @@
 // change waiting out its cooling-off. Plain viem, so the site (live) and the agent's snapshot script share it.
 import { createPublicClient, getAddress, http, keccak256, parseAbi, parseAbiItem, toHex, type Address, type Hex, type PublicClient } from "viem";
 import { base } from "viem/chains";
+import type { Governance } from "./governance.js";
 
 export const planAbi = parseAbi([
   "function account() view returns (address)",
@@ -101,6 +102,7 @@ export type PlanData = {
   attempts?: Record<string, { refused: boolean; says: string }>; // recorded answers to off-plan moves
   personas?: Record<string, string>; // lower-case address -> name of one of our own demo buyer agents
   books?: string; // file prefix of the desk transcripts under /data/books, when this run has them
+  governance?: Governance; // the Bloxchain account's roles, guard whitelist and pending operations, read with @bloxchain/sdk
 };
 
 export function baseClient(rpc = "https://mainnet.base.org"): PublicClient {

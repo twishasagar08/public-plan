@@ -22,10 +22,13 @@ function load(): Promise<PlanData> {
     const liveCfg = devFork ?? site.live;
     if (!liveCfg) return recorded();
     try {
-      const { baseClient, readPlanData } = await import("./planData");
-      const live = readPlanData(baseClient(liveCfg.rpc), liveCfg.plan, liveCfg.deployBlock, liveCfg.label);
+      const [{ baseClient, readPlanData }, { readGovernance }] = await Promise.all([import("./planData"), import("./governance")]);
+      const client = baseClient(liveCfg.rpc);
+      const live = readPlanData(client, liveCfg.plan, liveCfg.deployBlock, liveCfg.label);
       const timeout = new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 15_000));
       const d = await Promise.race([live, timeout]);
+      // the account panel is extra: if its reads fail, the plan still shows
+      d.governance = await readGovernance(client, d.account, d.owner).catch((e) => (console.warn("account read failed", e), undefined));
       d.rpc = liveCfg.rpc;
       d.fork = liveCfg.fork;
       return extra(d);
