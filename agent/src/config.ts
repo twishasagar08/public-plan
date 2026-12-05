@@ -13,12 +13,6 @@ export type Deployment = {
   chainId: number;
 };
 
-function need(key: string): string {
-  const v = process.env[key];
-  if (!v) throw new Error(`Missing ${key}. Copy agent/.env.example to agent/.env and fill it in.`);
-  return v;
-}
-
 export const BASE = {
   weth: "0x4200000000000000000000000000000000000006" as Address,
   swapRouter: "0x2626664c2603336E57B271c5C0b26F421741e481" as Address,
@@ -29,7 +23,7 @@ export function loadConfig() {
   const name = process.env.DEPLOY_NAME ?? "base";
   return {
     rpc: process.env.RPC_URL ?? "http://127.0.0.1:8545",
-    agentPk: need("AGENT_PK") as Hex,
+    agentPk: process.env.AGENT_PK as Hex, // only the seller needs it; connect() checks it
     deployment: JSON.parse(readFileSync(`${ROOT}deployments/${name}.json`, "utf8")) as Deployment,
     slippageBps: Number(process.env.SLIPPAGE_BPS ?? 100),
     maxSwapImpactBps: Number(process.env.MAX_SWAP_IMPACT_BPS ?? 150),

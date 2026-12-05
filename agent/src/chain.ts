@@ -11,6 +11,7 @@ export const planAbi = abi("PublicPlan");
 export const accountAbi = abi("IBloxAccount");
 
 export function connect(cfg: Config) {
+  if (!cfg.agentPk) throw new Error("Missing AGENT_PK. Copy agent/.env.example to agent/.env and fill it in.");
   const transport = http(cfg.rpc);
   const signer = privateKeyToAccount(cfg.agentPk);
   if (signer.address.toLowerCase() !== cfg.deployment.agent.toLowerCase()) {
