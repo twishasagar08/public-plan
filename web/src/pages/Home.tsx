@@ -62,7 +62,7 @@ export default function Home() {
           <span>{hud.line}</span>
         </div>
         <div className="hero-copy">
-          <Unlock text="AI agents negotiate the founder's sale. The chain keeps them honest." />
+          <Unlock text="Agents bargain. The chain keeps them honest." />
           <p>
             Public Plan locks an insider's tokens in a Bloxchain account that only one plan can open. Before each tranche, buyer
             agents post offers on-chain; the selling agent checks their wallets, questions them in public and sets the Uniswap
