@@ -9,7 +9,7 @@ const abi = parseAbi([
   "struct PaymentDetails { address recipient; uint256 nativeTokenAmount; address erc20TokenAddress; uint256 erc20TokenAmount; }",
   "struct TxRecord { uint256 txId; uint256 releaseTime; uint8 status; TxParams params; bytes32 message; bytes32 resultHash; PaymentDetails payment; }",
   "struct MetaTransaction { TxRecord txRecord; MetaTxParams params; bytes32 message; bytes signature; bytes data; }",
-  "function sellBySwap(MetaTransaction metaTx, address router, bytes routerData, string reason)",
+  "function sellBySwap(MetaTransaction metaTx, uint24 fee, uint256 minOut, string reason)",
   "function sellByAuction(MetaTransaction metaTx, uint40 blocks, uint256 floorWad, string reason)",
   "function requestAndApproveExecution(MetaTransaction metaTx) returns (uint256)",
   "function updateBroadcasterDelayedApproval(uint256 txId)",
@@ -18,7 +18,7 @@ const abi = parseAbi([
   "error OffPlan(string why)",
   "error NoPermission(address caller)",
 ]);
-const SWAP_ROUTER = "0x2626664c2603336E57B271c5C0b26F421741e481" as Address;
+const FEE = 3000; // a fee tier the plan allows, so its own checks on the tranche decide
 const ERC20_TRANSFER = "0xa9059cbb" as Hex;
 const ZERO = "0x0000000000000000000000000000000000000000" as Address;
 
@@ -44,7 +44,7 @@ export type Answer = { refused: boolean; says: string; raw?: Hex };
 
 export async function attempt(client: PublicClient, d: PlanData, which: Attempt): Promise<Answer> {
   const handlerSelector = encodeFunctionData({ abi, functionName: "requestAndApproveExecution", args: [tranche(d, { handlerSelector: "0x00000000" })] }).slice(0, 10) as Hex;
-  const sell = (m: ReturnType<typeof tranche>) => encodeFunctionData({ abi, functionName: "sellBySwap", args: [m, SWAP_ROUTER, "0x", ""] });
+  const sell = (m: ReturnType<typeof tranche>) => encodeFunctionData({ abi, functionName: "sellBySwap", args: [m, FEE, 0n, ""] });
   const calls: Record<Attempt, { from: Address; to: Address; data: Hex }> = {
     early: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector })) },
     big: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, amount: BigInt(d.trancheMax) + 1n })) },

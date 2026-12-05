@@ -131,6 +131,18 @@ function ChangeRow({ d, c, now }: { d: PlanData; c: Change; now: number }) {
   );
 }
 
+/** Says so when every settled auction had a single bidder and cleared at its floor, and names the bidder if it is one of ours. */
+function thinBook(d: PlanData) {
+  const settled = d.sales.filter((s) => s.kind === "auction" && s.auction && s.unsold !== null);
+  if (!settled.length) return "";
+  const bidders = settled.map((s) => [...new Set(d.bids.filter((b) => b.auction.toLowerCase() === s.auction!.toLowerCase()).map((b) => b.owner.toLowerCase()))]);
+  if (!bidders.every((b) => b.length === 1) || !settled.every((s) => BigInt(s.unsold!) > 0n)) return "";
+  const names = [...new Set(bidders.flat().map((o) => d.personas?.[o]))];
+  const ours = names.length === 1 && names[0] ? `, our own test agent ${names[0]}` : "";
+  const capped = d.source === "recorded" ? " The floor sits just under the maximum that bidder posted, where code caps it; competing bids did not set it." : "";
+  return `Each auction here had a single bidder${ours}, so it cleared at the floor and returned the rest of the tranche to the account.${capped}`;
+}
+
 export default function Plan() {
   const d = usePlan();
   const now = useClock(d?.source === "live" ? d.now : undefined) || d?.now || 0;
@@ -184,6 +196,7 @@ export default function Plan() {
 
         <h2 className="sub reveal">Every sale, with its reason</h2>
         <div className="sales">{[...d.sales].reverse().map((s) => <SaleCard key={s.index} d={d} s={s} />)}</div>
+        {thinBook(d) && <p className="note muted reveal">{thinBook(d)}</p>}
 
         <h2 className="sub reveal">Changes to the plan</h2>
         <div className="changes">{[...d.changes].reverse().map((c) => <ChangeRow key={c.txId} d={d} c={c} now={now} />)}</div>

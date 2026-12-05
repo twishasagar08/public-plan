@@ -101,6 +101,7 @@ export type PlanData = {
   rpc?: string; // set when read live, so pages can ask the chain more questions
   attempts?: Record<string, { refused: boolean; says: string }>; // recorded answers to off-plan moves
   personas?: Record<string, string>; // lower-case address -> name of one of our own demo buyer agents
+  snapshot?: string; // path of the recorded run's JSON, when the site shows one
   books?: string; // file prefix of the desk transcripts under /data/books, when this run has them
   governance?: Governance; // the Bloxchain account's roles, guard whitelist and pending operations, read with @bloxchain/sdk
 };

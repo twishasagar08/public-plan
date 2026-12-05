@@ -18,7 +18,7 @@ function load(): Promise<PlanData> {
   cache ??= (async () => {
     const site: Site = await fetch("/data/site.json").then((r) => r.json());
     const extra = (d: PlanData) => ({ ...d, personas: { ...site.personas, ...d.personas }, books: d.books ?? (devFork ? "forklive" : site.books) });
-    const recorded = () => fetch(site.snapshot).then((r) => r.json() as Promise<PlanData>).then(extra);
+    const recorded = () => fetch(site.snapshot).then((r) => r.json() as Promise<PlanData>).then((d) => ({ ...extra(d), snapshot: site.snapshot }));
     const liveCfg = devFork ?? site.live;
     if (!liveCfg) return recorded();
     try {

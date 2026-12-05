@@ -10,10 +10,10 @@ const scene = import("../three/Vault"); // fetch the 3D chunk while the page hyd
 const Vault = lazy(() => scene);
 
 const CHAPTERS = [
-  ["The plan is locked in", "The founder sets the sale once: how many tranches, how far apart, and the lowest price. The tokens sit in a Bloxchain account whose only key holder is that plan."],
+  ["The plan is locked in", "The founder sets the sale once: how many tranches, how far apart, and the lowest price. The tokens sit in a Bloxchain account whose only broadcaster is that plan, so every transfer out has to pass through it."],
   ["On its hour, one bolt opens", "Buyer agents bid for the tranche in a public book. The selling agent checks each wallet, calls out bluffs, sets the CCA auction floor and publishes why. The ETH flows straight back into the account."],
   ["Everything else sparks off the steel", "Too early, too big, sent elsewhere, a floor talked under the limit price, signed by another key: refused. The founder cannot skip the plan either."],
-  ["Changes wait in the open", "A new plan can be proposed at any time, but the account's time lock holds it for the cooling-off. Holders see it coming a full day before it can act."],
+  ["Changes wait in the open", "A new plan can be proposed at any time, but the account's time lock holds it for the cooling-off. Holders see it coming for the whole cooling-off, one day or more, before it can act."],
 ];
 
 export default function Home() {
@@ -108,7 +108,7 @@ export default function Home() {
               </p>
               <p className="muted">
                 Founders get a credible way to take liquidity without spooking the market. Holders get a page like this one, with
-                every tranche, price and reason in the open, and every change a day early.
+                every tranche, price and reason in the open, and every change before it can act.
               </p>
             </div>
           </div>

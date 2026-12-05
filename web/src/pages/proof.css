@@ -5,7 +5,8 @@
 .passed b { font: 800 3.2rem/1 var(--display); font-stretch: 120%; color: var(--mint); }
 .test { --fill: 0; display: grid; grid-template-columns: 26px 1fr auto; gap: 16px; align-items: start; padding: 16px 0; border-bottom: 1px solid var(--line); }
 .test:last-child { border-bottom: 0; }
-.test code { font: 600 0.95rem var(--mono); }
+.test > div { min-width: 0; }
+.test code { font: 600 0.95rem var(--mono); overflow-wrap: anywhere; }
 .test p { margin: 2px 0 0; font-size: 0.95rem; }
 /* each test's mark is a small dial that fills mint as the row scrolls into view */
 .test .mark {

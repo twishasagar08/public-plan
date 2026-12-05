@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { Unlock } from "../components/motion";
+import { Unlock, reduced } from "../components/motion";
 import { when } from "../lib/format";
 import { baseClient, type PlanData } from "../lib/planData";
 import { attempt, type Answer, type Attempt } from "../lib/simulate";
@@ -28,7 +28,7 @@ function explain(m: (typeof MOVES)[number], a: Answer | undefined, d: PlanData) 
     const last = d.sales.at(-1);
     return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: "Allowed: this is the plan. Every such sale is on the Plan page with its reason." };
   }
-  if (m.id === null) return { refused: true, says: 'OffPlan("below limit price")', note: "A real swap is needed to show this one, so it is proved by a fork test instead." };
+  if (m.id === null) return { refused: true, says: 'Too little received', note: "The plan asks Uniswap's router for at least the limit price for the whole tranche, so the router itself refuses; the plan then checks the WETH that reached the account. A real swap is needed to show this one, so it is proved by a fork test instead." };
   if (!a) return { refused: true, says: "asking Base…", note: "" };
   const b = a.says.match(/^BeforeReleaseTime\((\d+), (\d+)\)/);
   if (b) return { ...a, note: `The change can be approved from ${when(Number(b[1]))}, and it is now ${when(Number(b[2]))}.` };
@@ -39,23 +39,24 @@ function explain(m: (typeof MOVES)[number], a: Answer | undefined, d: PlanData) 
 const PARTS = [
   { name: "Bloxchain account", role: "the vault", body: "A BasicAccount holds the tokens. Its owner, broadcaster and recovery roles are separate, and a role change waits out a timelock that everyone can read." },
   { name: "Public Plan contract", role: "the sundial", body: "Holds the plan's terms and is the account's only broadcaster. It relays one kind of request: a tranche transfer, signed by the agent, when the plan says so." },
-  { name: "Selling agent", role: "the hand on the hour", body: "Runs a public book before each tranche: reads buyer agents' offers, checks every wallet on-chain, asks questions in public, then sets one number, the auction floor. It can sign tranche transfers and nothing else, and its reason goes on-chain." },
-  { name: "Uniswap", role: "the fountain", body: "Small impact: one swap through SwapRouter02. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, never below the limit price, settled back into the account." },
+  { name: "Selling agent", role: "the hand on the hour", body: "Runs a public book before each tranche: reads buyer agents' offers, checks every wallet on-chain, asks questions in public, then picks the venue and the auction floor, which code caps at what a verified buyer posted. It can sign tranche transfers and nothing else, and its reason goes on-chain." },
+  { name: "Uniswap", role: "the fountain", body: "Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, never below the limit price, settled back into the account." },
 ];
 
 const STEPS = [
   ["The hour arrives", "The plan's next tranche time passes. Before that, every transfer the agent signs is refused."],
-  ["The agent runs the book", "Buyer agents post offers on-chain. The agent quotes Uniswap, checks each bidder's wallet (funds, history, money from the founder), questions them in public, and sets the floor from what it could verify."],
+  ["The agent runs the book", "Buyer agents post offers on-chain. The agent quotes Uniswap, checks each bidder's wallet (funds held, transaction count, WETH or tokens sent by the founder), questions them in public, and sets the floor from what it could verify."],
   ["It signs one transfer", "A Bloxchain meta-transaction for exactly one tranche, from the account to the plan contract. The agent role can sign nothing else."],
   ["The plan checks and relays it", "Right signer, right token, right recipient, right size, right time. Then it asks the account to execute, as its broadcaster."],
   ["Uniswap sells it", "A swap with a minimum output at the limit price, or an auction that cannot clear below it. Leftovers and proceeds go straight back to the account."],
-  ["The reason stays public", "The sale event carries the agent's own words. This site reads them back from Base, together with the next tranche time."],
+  ["The reason stays public", "The sale event carries the agent's own words. This site reads them back from the chain, together with the next tranche time; for the recorded run, from a snapshot of the fork."],
 ];
 
 function Breaker({ d }: { d: PlanData }) {
   const [i, setI] = useState(1);
   const [run, setRun] = useState(0);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const stage = useRef<HTMLDivElement>(null);
   const m = MOVES[i];
   const live = !!d.rpc;
   useEffect(() => {
@@ -65,6 +66,10 @@ function Breaker({ d }: { d: PlanData }) {
     attempt(baseClient(d.rpc), d, m.id).then((a) => on && setAnswers((x) => ({ ...x, [m.id!]: a })));
     return () => { on = false; };
   }, [i, run, live, d, m.id]);
+  // bring the answer into view after each tap: on a phone the stage sits above the moves
+  useEffect(() => {
+    if (run > 0) stage.current?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+  }, [run]);
   const v = explain(m, m.id ? answers[m.id] : undefined, d);
   return (
     <div className="breaker panel">
@@ -77,7 +82,7 @@ function Breaker({ d }: { d: PlanData }) {
           </button>
         ))}
       </div>
-      <div className="stage" aria-live="polite">
+      <div className="stage" ref={stage} aria-live="polite">
         <svg viewBox="0 0 420 240" className="court" aria-hidden="true">
           <defs>
             <radialGradient id="ct-face" cx="40%" cy="35%" r="75%"><stop offset="0" stopColor="#2b313d" /><stop offset="1" stopColor="#0b0e15" /></radialGradient>
@@ -102,7 +107,7 @@ function Breaker({ d }: { d: PlanData }) {
         <div className={`verdict ${v.refused ? "no" : "ok"}`} key={`v${run}-${v.says}`}>
           <span className="label">
             {v.refused ? "refused" : "allowed"} ·{" "}
-            {m.id ? (live ? `answered just now by ${d.fork ? "a Base mainnet fork" : "Base mainnet"}` : `answer the deployed contracts gave on ${d.label.replace(/^Recorded from a /, "a ")}`) : `proved by ${m.test}`}
+            {m.id ? (live ? `answered just now by ${d.fork ? "a Base mainnet fork" : "Base mainnet"}` : `answer the deployed contracts gave on ${d.label.replace(/^recorded from a /i, "a ")}`) : `proved by ${m.test}`}
           </span>
           <code>{v.says}</code>
           <p className="muted">{v.note}</p>
