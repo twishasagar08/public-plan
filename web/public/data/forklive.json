@@ -381,5 +381,108 @@
       "refused": true,
       "says": "BeforeReleaseTime(1796542574, 1796456178)"
     }
+  },
+  "governance": {
+    "sdk": "2.0.2",
+    "protocolVersion": "1.1.0",
+    "timelockSec": 86400,
+    "factory": "0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8",
+    "mintedByOfficialFactory": true,
+    "roles": [
+      {
+        "name": "OWNER_ROLE",
+        "hash": "0xb19546dff01e856fb3f010c267a7b1c60363cf8a4664e21cc89c26224620214e",
+        "wallets": [
+          "0x303E161964d6703Cbd620291C70633Ad23817da9"
+        ],
+        "maxWallets": 1,
+        "isProtected": true,
+        "functions": 24,
+        "permissions": []
+      },
+      {
+        "name": "BROADCASTER_ROLE",
+        "hash": "0x4a20cc833c13f0b7e71c8c74810a8f97737829513da1fbb806c0d9d370cf497e",
+        "wallets": [
+          "0x8fa0753C0058D11a234Ef5215a995118719407Ed"
+        ],
+        "maxWallets": 3,
+        "isProtected": true,
+        "functions": 18,
+        "permissions": [
+          {
+            "selector": "0xa9059cbb",
+            "fn": "transfer(address,uint256)",
+            "actions": [
+              "EXECUTE_META_REQUEST_AND_APPROVE"
+            ],
+            "handlers": []
+          }
+        ]
+      },
+      {
+        "name": "RECOVERY_ROLE",
+        "hash": "0x0acf805600123ef007091da3b3ffb39474074c656c127aa68cb0ffec232a8ff8",
+        "wallets": [
+          "0x62753F8DF5A8aE8Ac66eD5127b986fFC2E923d31"
+        ],
+        "maxWallets": 1,
+        "isProtected": true,
+        "functions": 4,
+        "permissions": []
+      },
+      {
+        "name": "PLAN_AGENT",
+        "hash": "0x1d124a00453b0acfbeb0cef07719ca04b8e0f050f676b21991e858017cef34b5",
+        "wallets": [
+          "0xBCBeFeb6266aFaA5817B76f02E40413206a90120"
+        ],
+        "maxWallets": 1,
+        "isProtected": false,
+        "functions": 2,
+        "permissions": [
+          {
+            "selector": "0xa9059cbb",
+            "fn": "transfer(address,uint256)",
+            "actions": [
+              "SIGN_META_REQUEST_AND_APPROVE"
+            ],
+            "handlers": []
+          },
+          {
+            "selector": "0xde0df793",
+            "fn": "requestAndApproveExecution(MetaTransaction)",
+            "actions": [
+              "SIGN_META_REQUEST_AND_APPROVE"
+            ],
+            "handlers": [
+              "transfer(address,uint256)"
+            ]
+          }
+        ]
+      }
+    ],
+    "whitelist": [
+      {
+        "fn": "transfer(address,uint256)",
+        "selector": "0xa9059cbb",
+        "targets": [
+          "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed"
+        ]
+      }
+    ],
+    "pending": [
+      {
+        "txId": 6,
+        "operation": "BROADCASTER_UPDATE",
+        "releaseTime": 1796542574,
+        "requester": "0x303E161964d6703Cbd620291C70633Ad23817da9",
+        "target": "0x07c43e75b1038Fce357cfBE9952f53EC6c4572C5",
+        "newBroadcaster": "0x8C0d509bd8e3FDE8B49044c03DA56D44D57Ec282"
+      }
+    ],
+    "block": 66363342,
+    "now": 1796463356,
+    "note": "The recorded chain is gone, so the roles and whitelist come from a replay of this run's setup on a fresh Base fork (same keys, same account and plan). The pending change is from the recording's own events."
   }
 }
