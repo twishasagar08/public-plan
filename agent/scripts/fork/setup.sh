@@ -11,6 +11,8 @@ set -a; . ./.env.forklive; . ../agent/.env.forklive; set +a
 export DEPLOY_NAME=${FORK_NAME:-forklive}
 bal(){ cast rpc anvil_setBalance $(cast wallet address $1) $2 --rpc-url $R >/dev/null; }
 for k in $OWNER_PK $SETUP_PK $AGENT_PK $BIDDER_PK; do bal $k 0x56BC75E2D63100000; done
+# fork only: recovery goes to anvil's well-known test account 9, a key distinct from every plan key
+export RECOVERY=${RECOVERY:-0xa0Ee7A142d267C1f36714E4a8F75612F20a79720}
 # the founder holds 160M DEGEN (written to storage, so the pool price is untouched); a 40M tranche moves the pool about 7%
 D=0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed
 cast rpc anvil_setStorageAt $D $(cast index address $(cast wallet address $OWNER_PK) 0) 0x$(python3 -c 'print(format(160_000_000*10**18,"064x"))') --rpc-url $R >/dev/null

@@ -13,8 +13,8 @@ set -a; . ./.env; . ../agent/.env; . ~/projects/.cache/keys/twisha-base.env; set
 export OWNER_PK=$TWISHA_PK DEPLOY_NAME=$name
 echo "deployment name: $DEPLOY_NAME"
 owner=$(cast wallet address $OWNER_PK)
-# recovery is the owner herself unless set: the setup key is thrown away after launch, so it must never hold a role
-export RECOVERY=${RECOVERY:-$owner}
+# recovery must be its own key, held apart from the owner (Deploy.s.sol refuses the owner, setup or agent key)
+export RECOVERY=${RECOVERY:?set RECOVERY to the recovery address}
 eth(){ cast balance $1 --ether --rpc-url $R; }
 echo "owner $owner holds $(eth $owner) ETH"
 

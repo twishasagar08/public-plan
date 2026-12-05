@@ -107,7 +107,7 @@ async function execute(out: Extract<DeskOutcome, { kind: "final" }>, amount: big
   if (d.venue === "swap") {
     const m = await readMarket(c, cfg, cfg.deployment.token, amount);
     if (!m) return console.log("no market right now");
-    r = await sellBySwap(c, cfg, amount, m.fee, m.quoteOut, p.minPriceWad, reason);
+    r = await sellBySwap(c, cfg, amount, m.fee, m.quoteOut, reason);
   } else {
     r = await sellByAuction(c, cfg, amount, d.blocks, d.floorWad, reason);
   }
@@ -128,7 +128,7 @@ async function sellWithoutBook(p: Awaited<ReturnType<typeof readPlan>>, amount: 
   console.log(`tranche ${p.sold + 1}: ${d.venue} (${d.by}, empty book) - ${d.reason}`);
   if (d.venue === "wait") return;
   const r = d.venue === "swap"
-    ? await sellBySwap(c, cfg, amount, m.fee, m.quoteOut, p.minPriceWad, d.reason)
+    ? await sellBySwap(c, cfg, amount, m.fee, m.quoteOut, d.reason)
     : await sellByAuction(c, cfg, amount, d.blocks, p.minPriceWad, d.reason);
   console.log(`${r.status} in tx ${r.transactionHash}`);
   const next = await readPlan(c, cfg);

@@ -1,5 +1,5 @@
 // Checks a negotiated tranche against what the bookrunner promises, from the chain alone:
-// questions were asked and answered in public, the sale beat the limit (and the swap, when one was allowed),
+// questions were asked and answered in public, the sale beat the limit,
 // and the floor the agent's reason names is the floor that executed.
 // Run: npx tsx --env-file=.env.forklive scripts/check-run.ts <tranche>
 import { formatEther } from "viem";

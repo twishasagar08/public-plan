@@ -28,17 +28,7 @@
       "internalType": "address"
      },
      {
-      "name": "permit2",
-      "type": "address",
-      "internalType": "address"
-     },
-     {
       "name": "swapRouter",
-      "type": "address",
-      "internalType": "address"
-     },
-     {
-      "name": "universalRouter",
       "type": "address",
       "internalType": "address"
      },
@@ -80,6 +70,19 @@
  {
   "type": "receive",
   "stateMutability": "payable"
+ },
+ {
+  "type": "function",
+  "name": "MIN_AUCTION_BLOCKS",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint40",
+    "internalType": "uint40"
+   }
+  ],
+  "stateMutability": "view"
  },
  {
   "type": "function",
@@ -174,19 +177,6 @@
     "name": "",
     "type": "uint64",
     "internalType": "uint64"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "permit2",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "address",
-    "internalType": "address"
    }
   ],
   "stateMutability": "view"
@@ -593,14 +583,14 @@
     ]
    },
    {
-    "name": "router",
-    "type": "address",
-    "internalType": "address"
+    "name": "fee",
+    "type": "uint24",
+    "internalType": "uint24"
    },
    {
-    "name": "routerData",
-    "type": "bytes",
-    "internalType": "bytes"
+    "name": "minOut",
+    "type": "uint256",
+    "internalType": "uint256"
    },
    {
     "name": "reason",
@@ -704,19 +694,6 @@
     "name": "",
     "type": "uint16",
     "internalType": "uint16"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "universalRouter",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "address",
-    "internalType": "address"
    }
   ],
   "stateMutability": "view"

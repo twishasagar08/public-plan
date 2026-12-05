@@ -11,6 +11,8 @@ set -a; . ./.env.forklive; . ../agent/.env.forklive; set +a
 export DEPLOY_NAME=rehearse
 bal(){ cast rpc anvil_setBalance $(cast wallet address $1) $2 --rpc-url $R >/dev/null; }
 for k in $OWNER_PK $SETUP_PK $AGENT_PK $BIDDER_PK; do bal $k 0x56BC75E2D63100000; done
+# fork only: recovery goes to anvil's well-known test account 9, a key distinct from every plan key
+export RECOVERY=${RECOVERY:-0xa0Ee7A142d267C1f36714E4a8F75612F20a79720}
 D=0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed
 cast rpc anvil_setStorageAt $D $(cast index address $(cast wallet address $OWNER_PK) 0) 0x$(python3 -c 'print(format(2000*10**18,"064x"))') --rpc-url $R >/dev/null
 START=$(( $(cast block latest -f timestamp --rpc-url $R) + 10800 )) BUY_WEI=0 TRANCHES=4 INTERVAL_SEC=10800 TRANCHE_BPS=2500 MIN_PRICE_WAD=314000000000 \

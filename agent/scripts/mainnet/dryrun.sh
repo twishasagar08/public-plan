@@ -9,7 +9,8 @@ R=${RPC:-http://127.0.0.1:8547}
 here=${0:A:h}
 [[ $(cast chain-id --rpc-url $R) == 8453 ]] || { echo "need a Base fork on $R"; exit 1; }
 start=$(cast block-number --rpc-url $R)
-RPC=$R DEPLOY_NAME=dryrun $here/launch.sh
+# fork only: recovery goes to anvil's well-known test account 9; the real launch must name its own
+RPC=$R DEPLOY_NAME=dryrun RECOVERY=${RECOVERY:-0xa0Ee7A142d267C1f36714E4a8F75612F20a79720} $here/launch.sh
 cd $here/../../../contracts
 set -a; . ./.env; . ~/projects/.cache/keys/twisha-base.env; set +a
 OWNER_PK=$TWISHA_PK DEPLOY_NAME=dryrun forge script script/ProposeChange.s.sol --rpc-url $R --broadcast --slow 2>&1 | grep -E "proposed|Error"
