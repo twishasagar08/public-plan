@@ -40,3 +40,4 @@ Tranche 2 decided by the agent CLI (`DEPLOY_NAME=base-sepolia`), model OpenAI gp
 - auction settled through the plan: 0.002999999999999999 ETH to the account, 14,564.39 unsold PPTEST returned (AuctionSettled): https://sepolia.basescan.org/tx/0x30101498cd0637fb813965267f90210283ee0d8c1f7d63dde0e1bf53a923dfa6
 - bidder exits its bid: https://sepolia.basescan.org/tx/0xc6e961642626f6d60ba5c7b26496d48f5bfcfb97b1523285dbe05e2d22579118
 - bidder claims 35,435.61 PPTEST: https://sepolia.basescan.org/tx/0x3849ed2e0e789cfc16f0d6c56c252860dd7c20a642c7375d8737fcae5dd03139
+- REFUSED: the agent key asks for tranche 3 before it is due (OffPlan "too early"; operator probe, not a model decision): https://sepolia.basescan.org/tx/0xb7a1779fd01d53331cfa798994262ea66734dc154b1d98859579613c5f3200ce

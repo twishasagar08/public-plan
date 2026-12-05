@@ -182,6 +182,11 @@
       "label": "bidder claims 35,435.61 PPTEST",
       "hash": "0x3849ed2e0e789cfc16f0d6c56c252860dd7c20a642c7375d8737fcae5dd03139",
       "kind": "step"
+    },
+    {
+      "label": "the agent key asks for tranche 3 before it is due (OffPlan \"too early\"; operator probe, not a model decision)",
+      "hash": "0xb7a1779fd01d53331cfa798994262ea66734dc154b1d98859579613c5f3200ce",
+      "kind": "refused"
     }
   ]
 }
