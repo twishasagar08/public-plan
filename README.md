@@ -70,7 +70,7 @@ Fourteen fork tests run against **Base mainnet itself**: the real Bloxchain fact
 ```
 cd contracts
 BASE_RPC=https://base-rpc.publicnode.com forge test
-cd ../agent && npm install && npm test   # 15 tests: the agent's checks and the buyer briefs
+cd ../agent && npm install && npm test   # 17 tests: the agent's checks and the buyer briefs
 ```
 
 - `test_agentSellsTrancheBySwap`, `test_agentSellsTrancheByAuction`: the allowed paths.

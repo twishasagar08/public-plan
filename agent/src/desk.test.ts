@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scrub, validateFinal, whatIf } from "./desk.js";
+import { parseActions, scrub, validateFinal, whatIf } from "./desk.js";
 import type { Venue } from "./decide.js";
 import { BRIEFS, bidFor, offerNumbers } from "./buyers.js";
 import { per1M, wadFrom1M } from "./book.js";
@@ -90,4 +90,16 @@ test("whatif counts only buyers whose max clears the floor by a tick, and only w
   assert.deepEqual(w.bidders.map((b) => [b.canBid, b.backedEth]), [[true, 3], [true, 0.01]]);
   assert.equal(w.ifAllBidAtFloor.tokensSold, Math.round((3.01 / 0.36) * 1e6));
   assert.equal(whatIf({ amount: 40_000_000n * E, posts }, inspected, seller, wadFrom1M(0.367), 2000).bidders[0].canBid, false);
+});
+
+test("parseActions reads every action, whether one object, an array or several in a row", () => {
+  const one = `Here: {"action":"done"}`;
+  const arr = `[\n {"action":"ask","to":"0xab","text":"why {this}?"},\n {"action":"done"}\n]`;
+  const row = `{"action":"ask","to":"0xab","text":"a \\"quoted\\" }"}\n{\n"action":"final","bidders":[{"addr":"0xab","label":"credible"}]\n}`;
+  assert.deepEqual(parseActions(one).map((a) => a.action), ["done"]);
+  assert.deepEqual(parseActions(arr).map((a) => a.action), ["ask", "done"]);
+  const r = parseActions(row);
+  assert.deepEqual(r.map((a) => a.action), ["ask", "final"]);
+  assert.equal((r[1].bidders as unknown[]).length, 1);
+  assert.deepEqual(parseActions("no json here"), []);
 });

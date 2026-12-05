@@ -40,9 +40,9 @@ export async function chat(prompt: string, opts: ChatOpts = {}): Promise<string>
     signal: AbortSignal.timeout(60_000),
   });
   let res = await call();
-  if (res.status === 429) {
-    // free tiers limit tokens per minute: wait as told, then try once more
-    const wait = Math.min(30, Number(res.headers.get("retry-after")) || 8);
+  for (let tries = 0; res.status === 429 && tries < 3; tries++) {
+    // free tiers limit tokens per minute: wait as told, then try again
+    const wait = Math.min(30, Number(res.headers.get("retry-after")) || 10 * (tries + 1));
     await new Promise((r) => setTimeout(r, wait * 1000));
     res = await call();
   }
