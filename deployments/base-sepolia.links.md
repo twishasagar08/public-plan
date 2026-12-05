@@ -27,3 +27,16 @@
 - proposed new plan deployed: https://sepolia.basescan.org/tx/0x03b2ce990fa6aa41ad8cd9f895787247bc6753ea7834b9853c257c95ab08cea1
 - plan change filed (pending on the timelock): https://sepolia.basescan.org/tx/0xf68d97ef033342d0606c8639f1f9bb660fcd872f22546b8c605a1b132f40d669
 - REFUSED: founder approves the plan change before the timelock (BeforeReleaseTime): https://sepolia.basescan.org/tx/0x43c80865af8bab784a8e1cb9560b47307b9f065d573b778ec73d4b7f280119d4
+
+### The AI agent on Base Sepolia (recorded 2026-12-06 IST, 2026-12-05 20:24 UTC)
+Tranche 2 decided by the agent CLI (`DEPLOY_NAME=base-sepolia`), model OpenAI gpt-5.4-mini (`LLM_CACHE=off`, `REQUIRE_MODEL=1`), sold by a Uniswap CCA auction. Decision and reason: `base-sepolia.agent.json`.
+- agent opens the public book for tranche 2 (no one posted in the 30 min it stayed open): https://sepolia.basescan.org/tx/0x0f155170cec27dc305d210cd8634987606af9ffd1edfac7a63d5e6206394813d
+- founder funds a throwaway test bidder with 0.01 test ETH: https://sepolia.basescan.org/tx/0x20ed4b808cf9fbaa8c0e41f27a804f89a302376e92ac207ec64db0cf6319e6e7
+- ALLOWED: the agent's model picks a 1000-block CCA auction and the plan creates it through the Uniswap CCA factory, reason on chain (TrancheAuctioned): https://sepolia.basescan.org/tx/0xc700a51dee259b1d9e07abe63a7bfd72a82348676121a81f410c8d7bafee8a98
+- CCA auction: https://sepolia.basescan.org/address/0xb0D914ddD753735A802078439943954DdA03e975
+- agent opens the book for tranche 3: https://sepolia.basescan.org/tx/0xc854ac4810fe1b964daa2812a6d9349b53b1b7449c4f2bdc17c9b8ea0bdd2069
+- test bidder bids 0.003 ETH in the CCA, two ticks over the floor: https://sepolia.basescan.org/tx/0xe7b887324ccb574561ed09f7a61048e046ace7f3ad88f4978cec3b11ebbc07f5
+- REFUSED: the agent key asks for an auction floor one wei under the limit price (OffPlan "floor below limit"; operator probe, not a model decision): https://sepolia.basescan.org/tx/0x08ffbb055909c5a0d1f7e2528bea12931b38a4729da1c8e85b5c29f268ed48ba
+- auction settled through the plan: 0.002999999999999999 ETH to the account, 14,564.39 unsold PPTEST returned (AuctionSettled): https://sepolia.basescan.org/tx/0x30101498cd0637fb813965267f90210283ee0d8c1f7d63dde0e1bf53a923dfa6
+- bidder exits its bid: https://sepolia.basescan.org/tx/0xc6e961642626f6d60ba5c7b26496d48f5bfcfb97b1523285dbe05e2d22579118
+- bidder claims 35,435.61 PPTEST: https://sepolia.basescan.org/tx/0x3849ed2e0e789cfc16f0d6c56c252860dd7c20a642c7375d8737fcae5dd03139

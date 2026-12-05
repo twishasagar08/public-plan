@@ -1,0 +1,93 @@
+{
+  "chainId": 84532,
+  "plan": "0x045CA6c5CC4ECE682E315D11BC7A926ee509872C",
+  "decisions": [
+    {
+      "at": "2026-12-05T20:24:00.625Z",
+      "path": "empty book",
+      "tranche": 2,
+      "llm": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "by": "model",
+      "venue": "auction",
+      "blocks": 1000,
+      "reason": "Selling by auction because a direct swap would move price about 4.52%, which is above the 1.50% impact tolerance. A Uniswap CCA auction lets the tranche clear gradually while respecting the on-chain limit price.",
+      "modelReply": "{\"venue\":\"auction\",\"blocks\":1000,\"reason\":\"Selling by auction because a direct swap would move price about 4.52%, which is above the 1.50% impact tolerance. A Uniswap CCA auction lets the tranche clear gradually while respecting the on-chain limit price.\"}",
+      "facts": {
+        "amount": "50000000000000000000000",
+        "quoteOut": "4317811562985898",
+        "fee": 3000,
+        "spotPriceWad": "90452386974",
+        "minPriceWad": "84660593387",
+        "impactBps": 452,
+        "block": "67901793"
+      },
+      "operatorKnobs": {
+        "REQUIRE_MODEL": "1",
+        "LLM_CACHE": "off"
+      },
+      "tx": "0xc700a51dee259b1d9e07abe63a7bfd72a82348676121a81f410c8d7bafee8a98",
+      "block": 67901859,
+      "status": "success",
+      "link": "https://sepolia.basescan.org/tx/0xc700a51dee259b1d9e07abe63a7bfd72a82348676121a81f410c8d7bafee8a98",
+      "modelPrompt": "You sell tranche 2 of 4 in a public token sale plan on Base Sepolia.\nThe schedule, tranche size and limit price are enforced on-chain; you only choose how to sell this tranche.\nFacts: tranche 5.000e+4 tokens; best Uniswap quote 0.004318 ETH;\nspot price 9.045e-8 ETH per token; limit price 8.466e-8 ETH per token;\nselling it all at once moves the price 4.52%.\nThe plan tolerates 1.50% impact for a swap.\nOptions allowed now: auction, wait. \"swap\" sells at once; \"auction\" runs a Uniswap CCA auction whose floor is the limit price,\nfor 500, 1000, 1250, 2000, 2500 blocks (0.2 s each); \"wait\" skips this tick.\nReply with JSON only: {\"venue\": ..., \"blocks\": number (0 unless auction), \"reason\": one or two plain present-tense sentences for token holders on the public page, saying why this venue fits now, e.g. \"Selling by swap because ...\"; do not claim the sale already happened}.",
+      "modelUsage": {
+        "prompt_tokens": 251,
+        "completion_tokens": 69,
+        "total_tokens": 320,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "audio_tokens": 0
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 0,
+          "audio_tokens": 0,
+          "accepted_prediction_tokens": 0,
+          "rejected_prediction_tokens": 0
+        }
+      },
+      "modelAnsweredAt": "2026-12-05T20:23:58.805Z"
+    }
+  ],
+  "note": "Recorded 2026-12-06 IST (2026-12-05 20:24 UTC; 'at' fields are UTC) on Base Sepolia. 'decisions' are written by agent/src/cli.ts when the agent executes; modelPrompt/modelUsage come from the agent's LLM cache record of that call; 'auctions' and 'operatorProbes' were added from receipts and event logs after the run.",
+  "auctions": [
+    {
+      "tranche": 2,
+      "auction": "0xb0D914ddD753735A802078439943954DdA03e975",
+      "createdIn": "0xc700a51dee259b1d9e07abe63a7bfd72a82348676121a81f410c8d7bafee8a98",
+      "floorPriceQ96": "6707503251419288672500",
+      "clearingPriceQ96": "6707503251419288672500",
+      "startBlock": 67901859,
+      "endBlock": 67902859,
+      "bids": [
+        {
+          "bidder": "0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822",
+          "who": "operator-run test wallet funded with 0.01 test ETH by the founder (tx 0x20ed4b808cf9fbaa8c0e41f27a804f89a302376e92ac207ec64db0cf6319e6e7); it did not post in the book",
+          "eth": "0.003",
+          "maxPriceQ96": "6841653316447674445950",
+          "tx": "0xe7b887324ccb574561ed09f7a61048e046ace7f3ad88f4978cec3b11ebbc07f5"
+        }
+      ],
+      "settledIn": "0x30101498cd0637fb813965267f90210283ee0d8c1f7d63dde0e1bf53a923dfa6",
+      "settledBy": "agent CLI `settle` (agent key; settle is open to anyone)",
+      "proceedsWei": "2999999999999999",
+      "unsoldReturned": "14564387278902973465949",
+      "bidderExit": "0xc6e961642626f6d60ba5c7b26496d48f5bfcfb97b1523285dbe05e2d22579118",
+      "bidderClaim": "0x3849ed2e0e789cfc16f0d6c56c252860dd7c20a642c7375d8737fcae5dd03139",
+      "bidderTokens": "35435612721097026534050"
+    }
+  ],
+  "operatorProbes": [
+    {
+      "what": "agent key calls sellByAuction with floorWad = limit price - 1 (agent/scripts/testnet-refusal.ts); an operator probe, not a model decision",
+      "expected": "OffPlan(\"floor below limit\"), confirmed by eth_call before sending",
+      "tx": "0x08ffbb055909c5a0d1f7e2528bea12931b38a4729da1c8e85b5c29f268ed48ba",
+      "block": 67901947,
+      "status": "reverted",
+      "gasUsed": 48190,
+      "gasLimit": 600000
+    }
+  ]
+}
