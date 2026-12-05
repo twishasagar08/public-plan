@@ -73,6 +73,8 @@ BASE_RPC=https://base-rpc.publicnode.com forge test
 cd ../agent && npm install && npm test   # 17 tests: the agent's checks and the buyer briefs
 ```
 
+If forge 1.2.3 stops with `Checksum mismatch for version 0.8.35`, its compiler list still points at 0.8.35-pre.1. Download `solc-macos` (or `solc-static-linux`) 0.8.35 from the [Solidity release](https://github.com/ethereum/solidity/releases/tag/v0.8.35), check its sha256 against the release page, and save it as `~/Library/Application Support/svm/0.8.35/solc-0.8.35` (Linux: `~/.svm/0.8.35/solc-0.8.35`).
+
 - `test_agentSellsTrancheBySwap`, `test_agentSellsTrancheByAuction`: the allowed paths.
 - `test_secondTrancheTooEarly`, `test_trancheTooBig`, `test_transferToAnyoneElseRefused`, `test_belowLimitPriceRefused`: the agent cannot step outside the plan.
 - `test_onlyAgentMayRelayAndSign`, `test_insiderCannotSkipThePlan`: neither can the founder.
