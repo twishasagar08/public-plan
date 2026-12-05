@@ -10,3 +10,4 @@ dist/
 deployments/fork.json
 agent/.cache/
 deployments/forklive.json
+deployments/forkchange.json

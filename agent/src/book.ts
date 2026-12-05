@@ -1,0 +1,67 @@
+import { parseAbiItem, type Address, type Hex } from "viem";
+import { planAbi, type Chain } from "./chain.js";
+import type { Config } from "./config.js";
+
+/**
+ * The public book for one tranche, kept as `Posted` events on the plan contract.
+ * Conventions (off-chain; the contract only emits):
+ *   buyer offer:  amount = ETH the buyer commits (wei), priceWad = their maximum price, text = free text
+ *   seller posts: amount = 0, priceWad = 0, text starts with OPEN: / Q:<address>: / NOTE: / VERDICT:
+ *   buyer answer: any later post from the address a Q: was put to
+ */
+export type Post = { from: Address; amount: bigint; priceWad: bigint; text: string; block: bigint; at: number; tx: Hex };
+
+const posted = parseAbiItem("event Posted(address indexed from, uint16 indexed tranche, uint128 amount, uint256 priceWad, string text)");
+
+/** ETH per 1M tokens, the unit people read; priceWad is wei per 1e18 token units. */
+export const per1M = (wad: bigint) => Number(wad) / 1e12;
+export const wadFrom1M = (x: number) => BigInt(Math.round(x * 1e6)) * 1_000_000n;
+
+export async function readBook(c: Chain, cfg: Config, tranche: number): Promise<Post[]> {
+  const logs = await c.pub.getLogs({
+    address: cfg.deployment.plan,
+    event: posted,
+    args: { tranche },
+    fromBlock: BigInt(cfg.deployment.deployBlock),
+  });
+  const times = new Map<bigint, number>();
+  for (const b of new Set(logs.map((l) => l.blockNumber))) times.set(b, Number((await c.pub.getBlock({ blockNumber: b })).timestamp));
+  return logs.map((l) => ({
+    from: l.args.from as Address,
+    amount: l.args.amount as bigint,
+    priceWad: l.args.priceWad as bigint,
+    text: l.args.text as string,
+    block: l.blockNumber,
+    at: times.get(l.blockNumber)!,
+    tx: l.transactionHash,
+  }));
+}
+
+/** What the model sees: every seller post, and per buyer only their latest two posts, for the first ten buyers.
+ * A flood of cheap posts cannot push real offers out. Buyer text is cut to 400 characters. */
+export function bookView(posts: Post[], seller: Address) {
+  const isSeller = (p: Post) => p.from.toLowerCase() === seller.toLowerCase();
+  const buyers = [...new Set(posts.filter((p) => !isSeller(p)).map((p) => p.from.toLowerCase()))].slice(0, 10);
+  return posts
+    .filter((p) => isSeller(p) || (buyers.includes(p.from.toLowerCase()) &&
+      posts.filter((q) => q.from.toLowerCase() === p.from.toLowerCase()).slice(-2).includes(p)))
+    .map((p) => ({
+      from: isSeller(p) ? "seller (you)" : p.from,
+      ...(p.amount > 0n ? { offersEth: Number(p.amount) / 1e18 } : {}),
+      ...(p.priceWad > 0n ? { maxPricePer1M: per1M(p.priceWad) } : {}),
+      text: p.text.slice(0, 400),
+    }));
+}
+
+export const sellerPosts = (posts: Post[], seller: Address) => posts.filter((p) => p.from.toLowerCase() === seller.toLowerCase());
+export const buyerPosts = (posts: Post[], seller: Address) => posts.filter((p) => p.from.toLowerCase() !== seller.toLowerCase());
+
+export async function post(c: Chain, cfg: Config, tranche: number, text: string, amount = 0n, priceWad = 0n) {
+  const hash = await c.wallet.writeContract({
+    address: cfg.deployment.plan,
+    abi: planAbi,
+    functionName: "post",
+    args: [tranche, amount, priceWad, text.slice(0, 1000)],
+  });
+  return c.pub.waitForTransactionReceipt({ hash });
+}

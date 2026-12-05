@@ -96,13 +96,14 @@ export async function sellBySwap(c: Chain, cfg: Config, amount: bigint, fee: num
   return c.pub.waitForTransactionReceipt({ hash });
 }
 
-export async function sellByAuction(c: Chain, cfg: Config, amount: bigint, blocks: number, reason: string) {
+/** `floorWad` is the agent's floor; the plan refuses anything below its limit price. */
+export async function sellByAuction(c: Chain, cfg: Config, amount: bigint, blocks: number, floorWad: bigint, reason: string) {
   const metaTx = await signTranche(c, cfg, amount);
   const hash = await c.wallet.writeContract({
     address: cfg.deployment.plan,
     abi: planAbi,
     functionName: "sellByAuction",
-    args: [metaTx, blocks, reason],
+    args: [metaTx, blocks, floorWad, reason],
   });
   return c.pub.waitForTransactionReceipt({ hash });
 }
