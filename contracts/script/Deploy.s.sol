@@ -4,7 +4,8 @@ pragma solidity ^0.8.26;
 import { Script, console } from "forge-std/Script.sol";
 import { PlanSetup } from "./PlanSetup.sol";
 import { PublicPlan } from "../src/PublicPlan.sol";
-import { IBloxAccount, IBloxFactory } from "../src/interfaces/IBloxAccount.sol";
+import { BasicAccount } from "@bloxchain/contracts/account/BasicAccount.sol";
+import { BasicFactory } from "@bloxchain/contracts/factory/BasicFactory.sol";
 import { IERC20 } from "../src/interfaces/IUniswap.sol";
 
 interface ISwapRouter02 {
@@ -29,7 +30,8 @@ interface ISwapRouter02 {
 /// Optional: TOKEN (default DEGEN), BUY_WEI (owner swaps this much ETH into the token first), COOLING_OFF_SEC,
 /// TRANCHES, INTERVAL_SEC, TRANCHE_BPS (share of the deposit per tranche), MIN_PRICE_WAD, RECOVERY
 contract Deploy is Script, PlanSetup {
-    IBloxFactory constant BLOX_FACTORY = IBloxFactory(0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8);
+    // official CreateX catalog createx-v1.1.0 (same address on every supported network)
+    BasicFactory constant BLOX_FACTORY = BasicFactory(0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8);
     address constant CCA_FACTORY = 0x000000001F26a0044BaA66024e7b6599c61963F8;
     address constant SWAP_ROUTER = 0x2626664c2603336E57B271c5C0b26F421741e481;
     address constant UNIVERSAL_ROUTER = 0x6fF5693b99212Da76ad316178A184AB56D299b43;
@@ -60,11 +62,11 @@ contract Deploy is Script, PlanSetup {
         require(deposit > 0, "owner holds none of the token");
 
         _as(ownerPk);
-        IBloxAccount account = IBloxAccount(
-            BLOX_FACTORY.cloneBlox{ gas: 16_777_216 }(
+        BasicAccount account = BasicAccount(
+            payable(BLOX_FACTORY.cloneBlox{ gas: 16_777_216 }(
                 owner, vm.addr(setupPk), vm.envOr("RECOVERY", vm.addr(setupPk)),
                 vm.envOr("COOLING_OFF_SEC", uint256(1 days))
-            )
+            ))
         );
         _as(ownerPk);
         IERC20(token).transfer(address(account), deposit);

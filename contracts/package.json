@@ -1,0 +1,7 @@
+{
+  "name": "public-plan-contracts",
+  "private": true,
+  "dependencies": {
+    "@bloxchain/contracts": "2.0.0"
+  }
+}

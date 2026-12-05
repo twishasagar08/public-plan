@@ -3,7 +3,9 @@ pragma solidity ^0.8.26;
 
 import { Test } from "forge-std/Test.sol";
 import { PublicPlan } from "../src/PublicPlan.sol";
-import { Blox, IBloxAccount, IBloxFactory } from "../src/interfaces/IBloxAccount.sol";
+import { BasicAccount } from "@bloxchain/contracts/account/BasicAccount.sol";
+import { BasicFactory } from "@bloxchain/contracts/factory/BasicFactory.sol";
+import { EngineBlox } from "@bloxchain/contracts/core/lib/EngineBlox.sol";
 import { IERC20 } from "../src/interfaces/IUniswap.sol";
 import { PlanSetup } from "../script/PlanSetup.sol";
 
@@ -20,7 +22,7 @@ interface ICCABid {
 /// End-to-end on a Base mainnet fork: the real Bloxchain factory, the real CCA factory, a real Uniswap v3 pool.
 contract PublicPlanForkTest is Test, PlanSetup {
     // Base mainnet
-    IBloxFactory constant BLOX_FACTORY = IBloxFactory(0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8);
+    BasicFactory constant BLOX_FACTORY = BasicFactory(0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8);
     address constant CCA_FACTORY = 0x000000001F26a0044BaA66024e7b6599c61963F8;
     address constant SWAP_ROUTER = 0x2626664c2603336E57B271c5C0b26F421741e481; // SwapRouter02
     address constant UNIVERSAL_ROUTER = 0x6fF5693b99212Da76ad316178A184AB56D299b43;
@@ -39,14 +41,14 @@ contract PublicPlanForkTest is Test, PlanSetup {
     address setup = vm.addr(setupPk);
     address recovery = makeAddr("recovery");
 
-    IBloxAccount account;
+    BasicAccount account;
     PublicPlan plan;
 
     function setUp() public {
         vm.createSelectFork(vm.envOr("BASE_RPC", string("https://mainnet.base.org")));
 
         vm.prank(owner);
-        account = IBloxAccount(BLOX_FACTORY.cloneBlox(owner, setup, recovery, COOLING_OFF));
+        account = BasicAccount(payable(BLOX_FACTORY.cloneBlox(owner, setup, recovery, COOLING_OFF)));
         deal(DEGEN, address(account), 1_000_000e18);
 
         _configureAccount(account, ownerPk, setupPk, agent, DEGEN);
@@ -60,7 +62,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
 
     function test_agentSellsTrancheBySwap() public {
         uint256 wethBefore = IERC20(WETH).balanceOf(address(account));
-        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
         uint256 proceeds = plan.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE), "deep pool, low impact");
         assertGt(proceeds, 0);
@@ -71,7 +73,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
     }
 
     function test_agentSellsTrancheByAuction() public {
-        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
         address auction = plan.sellByAuction(m, 100, 1e9, "thin pool, let the market bid");
 
@@ -99,24 +101,24 @@ contract PublicPlanForkTest is Test, PlanSetup {
     // ---------- off-plan actions refused ----------
 
     function test_secondTrancheTooEarly() public {
-        Blox.MetaTransaction memory first = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory first = _tranche(TRANCHE);
         vm.prank(agent);
         plan.sellBySwap(first, SWAP_ROUTER, _v3Swap(TRANCHE), "");
-        Blox.MetaTransaction memory next = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory next = _tranche(TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "too early"));
         plan.sellBySwap(next, SWAP_ROUTER, _v3Swap(TRANCHE), "");
     }
 
     function test_trancheTooBig() public {
-        Blox.MetaTransaction memory m = _tranche(TRANCHE + 1);
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE + 1);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "tranche too big"));
         plan.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE + 1), "");
     }
 
     function test_transferToAnyoneElseRefused() public {
-        Blox.MetaTransaction memory m = _xfer(agentPk, agent, TRANCHE);
+        EngineBlox.MetaTransaction memory m = _xfer(agentPk, agent, TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "tranche must come to the plan"));
         plan.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE), "");
@@ -130,26 +132,26 @@ contract PublicPlanForkTest is Test, PlanSetup {
         vm.prank(owner);
         account.updateBroadcasterDelayedApproval(id);
 
-        Blox.MetaTransaction memory m = _xfer(agentPk, address(greedy), TRANCHE);
+        EngineBlox.MetaTransaction memory m = _xfer(agentPk, address(greedy), TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "below limit price"));
         greedy.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE), "");
     }
 
     function test_onlyAgentMayRelayAndSign() public {
-        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(owner);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "only the agent"));
         plan.sellBySwap(m, SWAP_ROUTER, _v3Swap(TRANCHE), "");
 
-        Blox.MetaTransaction memory ownerSigned = _xfer(ownerPk, address(plan), TRANCHE);
+        EngineBlox.MetaTransaction memory ownerSigned = _xfer(ownerPk, address(plan), TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "not signed by the agent"));
         plan.sellBySwap(ownerSigned, SWAP_ROUTER, _v3Swap(TRANCHE), "");
     }
 
     function test_insiderCannotSkipThePlan() public {
-        Blox.MetaTransaction memory m = _xfer(agentPk, owner, 1_000_000e18);
+        EngineBlox.MetaTransaction memory m = _xfer(agentPk, owner, 1_000_000e18);
         address[2] memory who = [owner, agent];
         for (uint256 i; i < 2; ++i) {
             vm.prank(who[i]);
@@ -165,7 +167,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
         uint256 id = account.updateBroadcasterRequest(address(next), address(plan));
 
         // the fast path (owner-signed approval) needs the current broadcaster, and the plan relays only tranches
-        Blox.MetaTransaction memory fast = _signedBroadcasterApproval(account, ownerPk, id);
+        EngineBlox.MetaTransaction memory fast = _signedBroadcasterApproval(account, ownerPk, id);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "only tranche transfers"));
         plan.sellBySwap(fast, SWAP_ROUTER, "", "");
@@ -186,7 +188,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
     // ---------- the agent's floor: it may only raise it ----------
 
     function test_floorBelowLimitRefused() public {
-        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "floor below limit"));
         plan.sellByAuction(m, 100, 1e9 - 1, "a buyer talked me down");
@@ -194,7 +196,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
 
     function test_hugeFloorRefused() public {
         // without the cap, floorWad << 96 would wrap to a tiny floor and sell far below the limit
-        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "floor too high"));
         plan.sellByAuction(m, 100, (uint256(1) << 160) + 1, "");
@@ -202,7 +204,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
 
     function test_agentRaisedFloorRejectsLowBid() public {
         uint256 floorWad = 1.25e9; // 1.25x the limit
-        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
         address auction = plan.sellByAuction(m, 100, floorWad, "buyers revealed more than the limit");
         (uint256 floor, uint256 tick) = _grid(floorWad);
@@ -246,7 +248,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
     }
 
     function test_bidAtExactFloor() public {
-        Blox.MetaTransaction memory m = _tranche(TRANCHE);
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
         vm.prank(agent);
         address auction = plan.sellByAuction(m, 100, 1.25e9, "");
         (uint256 floor,) = _grid(1.25e9);
@@ -300,11 +302,11 @@ contract PublicPlanForkTest is Test, PlanSetup {
         );
     }
 
-    function _tranche(uint256 amount) internal view returns (Blox.MetaTransaction memory) {
+    function _tranche(uint256 amount) internal view returns (EngineBlox.MetaTransaction memory) {
         return _signedTransfer(account, agentPk, DEGEN, address(plan), amount);
     }
 
-    function _xfer(uint256 pk, address to, uint256 amount) internal view returns (Blox.MetaTransaction memory) {
+    function _xfer(uint256 pk, address to, uint256 amount) internal view returns (EngineBlox.MetaTransaction memory) {
         return _signedTransfer(account, pk, DEGEN, to, amount);
     }
 

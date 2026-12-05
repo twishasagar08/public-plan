@@ -3,7 +3,7 @@ pragma solidity ^0.8.26;
 
 import { Script, console } from "forge-std/Script.sol";
 import { PublicPlan } from "../src/PublicPlan.sol";
-import { IBloxAccount } from "../src/interfaces/IBloxAccount.sol";
+import { ISecureOwnable } from "@bloxchain/contracts/core/security/interface/ISecureOwnable.sol";
 
 /// The owner proposes a new plan. This deploys it and files the broadcaster change, which anyone can see on chain
 /// and which cannot take effect until the account's cooling-off has passed. Approve it later with
@@ -34,7 +34,7 @@ contract ProposeChange is Script {
                 minPriceWad: vm.envOr("NEW_MIN_PRICE_WAD", current.minPriceWad())
             })
         );
-        uint256 txId = IBloxAccount(current.account()).updateBroadcasterRequest(address(next), address(current));
+        uint256 txId = ISecureOwnable(current.account()).updateBroadcasterRequest(address(next), address(current));
         vm.stopBroadcast();
         console.log("proposed plan", address(next));
         console.log("change request txId", txId);

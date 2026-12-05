@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import { Blox, IBloxAccount } from "./interfaces/IBloxAccount.sol";
+import { EngineBlox } from "@bloxchain/contracts/core/lib/EngineBlox.sol";
+import { IGuardController } from "@bloxchain/contracts/core/execution/interface/IGuardController.sol";
 import { AuctionParameters, ICCA, ICCAFactory, IERC20, IPermit2 } from "./interfaces/IUniswap.sol";
 
 /// @title PublicPlan
@@ -88,7 +89,7 @@ contract PublicPlan {
     /// @notice Sell the next tranche with a Uniswap swap. The router calldata may come from the Uniswap Trading API.
     /// Whatever the calldata does, the account must end up with at least the limit price in ETH or WETH.
     function sellBySwap(
-        Blox.MetaTransaction calldata metaTx,
+        EngineBlox.MetaTransaction calldata metaTx,
         address router,
         bytes calldata routerData,
         string calldata reason
@@ -116,7 +117,7 @@ contract PublicPlan {
     /// @notice Sell the next tranche through a Uniswap CCA auction. The agent sets the floor from what buyers revealed
     /// in the book, but never below the plan's limit price: a fooled agent can leave a tranche unsold, not sell it cheap.
     /// @param blocks auction length in blocks; must divide 1e7 so the release schedule sums exactly
-    function sellByAuction(Blox.MetaTransaction calldata metaTx, uint40 blocks, uint256 floorWad, string calldata reason)
+    function sellByAuction(EngineBlox.MetaTransaction calldata metaTx, uint40 blocks, uint256 floorWad, string calldata reason)
         external
         onlyAgent
         returns (address auction)
@@ -174,16 +175,17 @@ contract PublicPlan {
 
     /// @dev Checks the agent's signed meta-transaction is exactly "transfer one tranche to this plan", relays it,
     /// and confirms the tokens really arrived (a failed inner execution is recorded by Bloxchain without reverting).
-    function _pullTranche(Blox.MetaTransaction calldata m) internal returns (uint256 amount) {
-        if (m.params.handlerContract != account || m.params.handlerSelector != Blox.REQUEST_AND_APPROVE_EXECUTION) {
-            revert OffPlan("only tranche transfers");
-        }
+    function _pullTranche(EngineBlox.MetaTransaction calldata m) internal returns (uint256 amount) {
+        if (
+            m.params.handlerContract != account
+                || m.params.handlerSelector != IGuardController.requestAndApproveExecution.selector
+        ) revert OffPlan("only tranche transfers");
         if (m.params.signer != agent) revert OffPlan("not signed by the agent");
-        Blox.TxParams calldata t = m.txRecord.params;
-        if (t.target != token || t.executionSelector != Blox.ERC20_TRANSFER || t.value != 0) {
+        EngineBlox.TxParams calldata t = m.txRecord.params;
+        if (t.target != token || t.executionSelector != EngineBlox.ERC20_TRANSFER_SELECTOR || t.value != 0) {
             revert OffPlan("only tranche transfers");
         }
-        Blox.PaymentDetails calldata pay = m.txRecord.payment;
+        EngineBlox.PaymentDetails calldata pay = m.txRecord.payment;
         if (pay.recipient != address(0) || pay.nativeTokenAmount != 0 || pay.erc20TokenAmount != 0) {
             revert OffPlan("no attached payments");
         }
@@ -197,7 +199,7 @@ contract PublicPlan {
         sold += 1;
         nextAt = uint64(block.timestamp) + interval;
         uint256 before = IERC20(token).balanceOf(address(this));
-        IBloxAccount(account).requestAndApproveExecution(m);
+        IGuardController(account).requestAndApproveExecution(m);
         if (IERC20(token).balanceOf(address(this)) - before != amount) revert OffPlan("tranche did not arrive");
     }
 

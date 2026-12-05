@@ -2,13 +2,22 @@
 pragma solidity ^0.8.26;
 
 import { CommonBase } from "forge-std/Base.sol";
-import { Blox, IBloxAccount } from "../src/interfaces/IBloxAccount.sol";
+import { BasicAccount } from "@bloxchain/contracts/account/BasicAccount.sol";
+import { EngineBlox } from "@bloxchain/contracts/core/lib/EngineBlox.sol";
+import { IRuntimeRBAC } from "@bloxchain/contracts/core/access/interface/IRuntimeRBAC.sol";
+import { IGuardController } from "@bloxchain/contracts/core/execution/interface/IGuardController.sol";
+import { ISecureOwnable } from "@bloxchain/contracts/core/security/interface/ISecureOwnable.sol";
+import { RuntimeRBACDefinitions } from "@bloxchain/contracts/core/access/lib/definitions/RuntimeRBACDefinitions.sol";
+import { GuardControllerDefinitions } from
+    "@bloxchain/contracts/core/execution/lib/definitions/GuardControllerDefinitions.sol";
 
 /// Steps shared by the deploy script and the fork tests to turn a fresh Bloxchain BasicAccount into a plan account.
 /// `_as(pk)` makes the next state-changing call come from that key: a prank in tests, a broadcast in scripts.
 /// Meta-transactions are built before `_as`, because building them makes view calls that would consume the prank.
 abstract contract PlanSetup is CommonBase {
     bytes32 internal constant AGENT_ROLE = keccak256("PLAN_AGENT");
+    /// Our own operation type for "move the plan's token out of the account"; Bloxchain records it with each tranche.
+    bytes32 internal constant ERC20_TRANSFER_OP = keccak256("ERC20_TRANSFER");
 
     function _as(uint256 pk) internal virtual;
 
@@ -19,51 +28,67 @@ abstract contract PlanSetup is CommonBase {
 
     /// Gives the agent a role that can only sign "transfer this token" executions, lets the broadcaster relay them,
     /// and whitelists the token as the only transfer target. Owner signs, the setup broadcaster submits.
-    function _configureAccount(IBloxAccount account, uint256 ownerPk, uint256 setupPk, address agent, address token)
+    function _configureAccount(BasicAccount account, uint256 ownerPk, uint256 setupPk, address agent, address token)
         internal
     {
+        bytes4 transfer = EngineBlox.ERC20_TRANSFER_SELECTOR;
         bytes4[] memory transferOnly = new bytes4[](1);
-        transferOnly[0] = Blox.ERC20_TRANSFER;
-        uint16 sign = _bit(Blox.TxAction.SIGN_META_REQUEST_AND_APPROVE);
-        uint16 relay = _bit(Blox.TxAction.EXECUTE_META_REQUEST_AND_APPROVE);
+        transferOnly[0] = transfer;
+        uint16 sign = EngineBlox.addActionToBitmap(0, EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE);
+        uint16 relay = EngineBlox.addActionToBitmap(0, EngineBlox.TxAction.EXECUTE_META_REQUEST_AND_APPROVE);
 
-        Blox.ConfigAction[] memory roles = new Blox.ConfigAction[](5);
-        roles[0] = Blox.ConfigAction(0, abi.encode("PLAN_AGENT", uint256(1))); // CREATE_ROLE, one wallet
-        roles[1] = Blox.ConfigAction(2, abi.encode(AGENT_ROLE, agent)); // ADD_WALLET
-        roles[2] = Blox.ConfigAction(4, abi.encode(AGENT_ROLE, Blox.FunctionPermission(Blox.ERC20_TRANSFER, sign, transferOnly)));
-        roles[3] = Blox.ConfigAction(
-            4, abi.encode(AGENT_ROLE, Blox.FunctionPermission(Blox.REQUEST_AND_APPROVE_EXECUTION, sign, transferOnly))
+        IRuntimeRBAC.RoleConfigActionType addFn = IRuntimeRBAC.RoleConfigActionType.ADD_FUNCTION_TO_ROLE;
+        IRuntimeRBAC.RoleConfigAction[] memory roles = new IRuntimeRBAC.RoleConfigAction[](5);
+        roles[0] = IRuntimeRBAC.RoleConfigAction(
+            IRuntimeRBAC.RoleConfigActionType.CREATE_ROLE, abi.encode("PLAN_AGENT", uint256(1)) // one wallet
         );
-        roles[4] = Blox.ConfigAction(
-            4, abi.encode(Blox.BROADCASTER_ROLE, Blox.FunctionPermission(Blox.ERC20_TRANSFER, relay, transferOnly))
+        roles[1] = IRuntimeRBAC.RoleConfigAction(IRuntimeRBAC.RoleConfigActionType.ADD_WALLET, abi.encode(AGENT_ROLE, agent));
+        roles[2] = IRuntimeRBAC.RoleConfigAction(
+            addFn, abi.encode(AGENT_ROLE, EngineBlox.FunctionPermission(transfer, sign, transferOnly))
         );
-        _configBatch(
+        roles[3] = IRuntimeRBAC.RoleConfigAction(
+            addFn,
+            abi.encode(
+                AGENT_ROLE,
+                EngineBlox.FunctionPermission(IGuardController.requestAndApproveExecution.selector, sign, transferOnly)
+            )
+        );
+        roles[4] = IRuntimeRBAC.RoleConfigAction(
+            addFn, abi.encode(EngineBlox.BROADCASTER_ROLE, EngineBlox.FunctionPermission(transfer, relay, transferOnly))
+        );
+        EngineBlox.MetaTransaction memory m = _ownerSigned(
             account,
             ownerPk,
-            setupPk,
-            "roleConfigBatchRequestAndApprove",
-            keccak256("ROLE_CONFIG_BATCH"),
-            "executeRoleConfigBatch((uint8,bytes)[])",
+            IRuntimeRBAC.roleConfigBatchRequestAndApprove.selector,
+            RuntimeRBACDefinitions.ROLE_CONFIG_BATCH,
+            RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
             abi.encode(roles)
         );
+        _as(setupPk);
+        uint256 txId = account.roleConfigBatchRequestAndApprove(m);
+        _requireCompleted(account, vm.addr(ownerPk), txId, "role config");
 
-        Blox.ConfigAction[] memory guard = new Blox.ConfigAction[](1);
-        guard[0] = Blox.ConfigAction(0, abi.encode(Blox.ERC20_TRANSFER, token)); // ADD_TARGET_TO_WHITELIST
-        _configBatch(
+        IGuardController.GuardConfigAction[] memory guard = new IGuardController.GuardConfigAction[](1);
+        guard[0] = IGuardController.GuardConfigAction(
+            IGuardController.GuardConfigActionType.ADD_TARGET_TO_WHITELIST, abi.encode(transfer, token)
+        );
+        m = _ownerSigned(
             account,
             ownerPk,
-            setupPk,
-            "guardConfigBatchRequestAndApprove",
-            keccak256("CONTROLLER_CONFIG_BATCH"),
-            "executeGuardConfigBatch((uint8,bytes)[])",
+            GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
+            GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
+            GuardControllerDefinitions.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
             abi.encode(guard)
         );
+        _as(setupPk);
+        txId = account.guardConfigBatchRequestAndApprove(m);
+        _requireCompleted(account, vm.addr(ownerPk), txId, "guard config");
     }
 
     /// Makes `plan` the only broadcaster at once. Adoption only adds limits, so it need not wait;
     /// every later change of plan must wait out the account's timelock.
     /// Two steps, because the owner's approval signs the stored request record, which must already be on chain.
-    function _requestAdoption(IBloxAccount account, uint256 ownerPk, uint256 setupPk, address plan)
+    function _requestAdoption(BasicAccount account, uint256 ownerPk, uint256 setupPk, address plan)
         internal
         returns (uint256 txId)
     {
@@ -71,41 +96,41 @@ abstract contract PlanSetup is CommonBase {
         txId = account.updateBroadcasterRequest(plan, vm.addr(setupPk));
     }
 
-    function _approveAdoption(IBloxAccount account, uint256 ownerPk, uint256 setupPk, uint256 txId) internal {
-        Blox.MetaTransaction memory m = _signedBroadcasterApproval(account, ownerPk, txId);
+    function _approveAdoption(BasicAccount account, uint256 ownerPk, uint256 setupPk, uint256 txId) internal {
+        EngineBlox.MetaTransaction memory m = _signedBroadcasterApproval(account, ownerPk, txId);
         _as(setupPk);
         account.updateBroadcasterApprovalWithMetaTx(m);
     }
 
-    function _signedTransfer(IBloxAccount account, uint256 pk, address token, address to, uint256 amount)
+    function _signedTransfer(BasicAccount account, uint256 pk, address token, address to, uint256 amount)
         internal
         view
-        returns (Blox.MetaTransaction memory m)
+        returns (EngineBlox.MetaTransaction memory m)
     {
         address signer = vm.addr(pk);
-        Blox.MetaTxParams memory mp = account.createMetaTxParams(
+        EngineBlox.MetaTxParams memory mp = account.createMetaTxParams(
             address(account),
-            Blox.REQUEST_AND_APPROVE_EXECUTION,
-            Blox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
+            IGuardController.requestAndApproveExecution.selector,
+            EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE,
             1 hours,
             0,
             signer
         );
         m = account.generateUnsignedMetaTransactionForNew(
-            signer, token, 0, 0, Blox.ERC20_TRANSFER_OP, Blox.ERC20_TRANSFER, abi.encode(to, amount), mp
+            signer, token, 0, 0, ERC20_TRANSFER_OP, EngineBlox.ERC20_TRANSFER_SELECTOR, abi.encode(to, amount), mp
         );
         m.signature = _sig(pk, m.message);
     }
 
-    function _signedBroadcasterApproval(IBloxAccount account, uint256 ownerPk, uint256 txId)
+    function _signedBroadcasterApproval(BasicAccount account, uint256 ownerPk, uint256 txId)
         internal
         view
-        returns (Blox.MetaTransaction memory m)
+        returns (EngineBlox.MetaTransaction memory m)
     {
-        Blox.MetaTxParams memory mp = account.createMetaTxParams(
+        EngineBlox.MetaTxParams memory mp = account.createMetaTxParams(
             address(account),
-            bytes4(keccak256(abi.encodePacked("updateBroadcasterApprovalWithMetaTx", Blox.META_TUPLE))),
-            Blox.TxAction.SIGN_META_APPROVE,
+            ISecureOwnable.updateBroadcasterApprovalWithMetaTx.selector,
+            EngineBlox.TxAction.SIGN_META_APPROVE,
             1 hours,
             0,
             vm.addr(ownerPk)
@@ -114,35 +139,29 @@ abstract contract PlanSetup is CommonBase {
         m.signature = _sig(ownerPk, m.message);
     }
 
-    function _configBatch(
-        IBloxAccount account,
+    /// An owner-signed "request and approve" meta-transaction for one of the account's own config batches.
+    function _ownerSigned(
+        BasicAccount account,
         uint256 ownerPk,
-        uint256 setupPk,
-        string memory handler,
+        bytes4 handler,
         bytes32 opType,
-        string memory execSig,
+        bytes4 execSelector,
         bytes memory params
-    ) internal {
-        bytes4 handlerSel = bytes4(keccak256(abi.encodePacked(handler, Blox.META_TUPLE)));
+    ) internal view returns (EngineBlox.MetaTransaction memory m) {
         address owner = vm.addr(ownerPk);
-        Blox.MetaTxParams memory mp = account.createMetaTxParams(
-            address(account), handlerSel, Blox.TxAction.SIGN_META_REQUEST_AND_APPROVE, 1 hours, 0, owner
+        EngineBlox.MetaTxParams memory mp = account.createMetaTxParams(
+            address(account), handler, EngineBlox.TxAction.SIGN_META_REQUEST_AND_APPROVE, 1 hours, 0, owner
         );
-        Blox.MetaTransaction memory m = account.generateUnsignedMetaTransactionForNew(
-            owner, address(account), 0, 0, opType, bytes4(keccak256(bytes(execSig))), params, mp
+        m = account.generateUnsignedMetaTransactionForNew(
+            owner, address(account), 0, 0, opType, execSelector, params, mp
         );
         m.signature = _sig(ownerPk, m.message);
-        _as(setupPk);
-        (bool ok, bytes memory ret) = address(account).call(abi.encodeWithSelector(handlerSel, m));
-        require(ok, string.concat(handler, " reverted"));
-        // Bloxchain records a failed inner execution without reverting, so check the status
-        uint256 txId = abi.decode(ret, (uint256));
-        _viewAs(owner);
-        require(account.getTransaction(txId).status == Blox.TxStatus.COMPLETED, string.concat(handler, " failed"));
     }
 
-    function _bit(Blox.TxAction a) internal pure returns (uint16) {
-        return uint16(1) << uint8(a);
+    /// Bloxchain records a failed inner execution without reverting, so check the status.
+    function _requireCompleted(BasicAccount account, address owner, uint256 txId, string memory what) internal {
+        _viewAs(owner);
+        require(account.getTransaction(txId).status == EngineBlox.TxStatus.COMPLETED, string.concat(what, " failed"));
     }
 
     function _sig(uint256 pk, bytes32 digest) internal pure returns (bytes memory) {
