@@ -1,0 +1,4 @@
+# big or local-only video files; the shipped video is docs/public-plan-demo.mp4
+rough-cut-silent.mp4
+*TEST-ONLY*
+__pycache__/
