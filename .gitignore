@@ -13,3 +13,5 @@ deployments/forklive.json
 deployments/forkchange.json
 deployments/rehearse.json
 web/public/data/books/rehearse-*
+deployments/dryrun.json
+web/public/data/books/dryrun-*

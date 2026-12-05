@@ -41,8 +41,11 @@ export async function chat(prompt: string, opts: ChatOpts = {}): Promise<string>
   });
   let res = await call();
   for (let tries = 0; res.status === 429 && tries < 3; tries++) {
-    // free tiers limit tokens per minute: wait as told, then try again
-    const wait = Math.min(30, Number(res.headers.get("retry-after")) || 10 * (tries + 1));
+    // free tiers limit tokens per minute: wait as told, then try again. A daily quota asks for minutes or hours,
+    // which no retry here can outlast, so give up at once and let the fixed rules decide.
+    const told = Number(res.headers.get("retry-after"));
+    if (told > 60) break;
+    const wait = Math.min(30, told || 10 * (tries + 1));
     await new Promise((r) => setTimeout(r, wait * 1000));
     res = await call();
   }
