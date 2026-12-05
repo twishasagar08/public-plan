@@ -100,26 +100,35 @@ one per 24 hours):
 
 - **The token is a test token.** The pool's only liquidity is the founder's own, so the sale shows the contracts at
   work, not a market.
-- **Tranche 1 was signed by a script; tranche 2 by the agent.** `SellTranche.s.sol` sold tranche 1 with
-  `PlanSetup._signedTransfer`, as the fork tests do. Tranche 2 was decided and sold by the agent CLI itself (see below).
-  The site's "try to break it" calls (`web/src/lib/simulate.ts`) run against this deployment on Base Sepolia
-  (`web/src/pages/How.tsx:114`).
-- **One buyer, and it is ours.** The only bidder in the tranche 2 auction is a throwaway wallet the founder funded with
-  0.01 test ETH. It bid in the public CCA but did not post in the book, so the agent's empty-book path decided.
-- **The plan change stays pending.** The proposed change waits out its 1-day timelock. The founder can approve it with
-  `updateBroadcasterDelayedApproval(txId)` after the release time, or cancel it with `updateBroadcasterCancellation(txId)`.
+- **Tranche 1 was signed by a script; tranches 2 to 4 by the agent.** `SellTranche.s.sol` sold tranche 1 with
+  `PlanSetup._signedTransfer`, as the fork tests do. Tranche 2 was decided and sold by the agent CLI itself through the
+  empty-book path (see below); tranches 3 and 4 ran the full negotiated book (README, "Tranches 3 and 4"). The plan has
+  sold all 4 tranches. The site's "try to break it" calls (`web/src/lib/simulate.ts`) run against this deployment on
+  Base Sepolia (`web/src/pages/How.tsx:85`).
+- **Every buyer is ours.** The tranche 2 bidder is a throwaway wallet the founder funded with 0.01 test ETH. It bid in the
+  public CCA but did not post in the book, so the agent's empty-book path decided. The tranche 3 and 4 buyers are the three
+  demo personas (Fund, Bluffer, Manipulator), run from team wallets the founder funded with plain test ETH.
+- **The AI never chose a swap here.** In tranche 4 a swap was allowed and the fixed rules would have swapped; the model
+  chose a CCA auction (README, "Tranches 3 and 4").
+- **The plan change stays pending.** The proposed change (txId 5) waits out its 1-day timelock until 1796583011
+  (6 Dec 2026 18:50:11 UTC). The founder can approve it with `updateBroadcasterDelayedApproval(txId)` after the release
+  time, or cancel it with `updateBroadcasterCancellation(txId)`. A separate request by the recovery key (txId 7) was filed,
+  refused when approved early, and cancelled during its hold (README, "Review before settle, on chain").
 
 ## The agent on Base Sepolia (recorded 2026-12-06 IST, 2026-12-05 20:24 UTC)
 
 The agent CLI picks its Uniswap addresses from the deployment's `chainId` (`agent/src/config.ts`, `NETWORKS`) and stops
-if the RPC serves another chain (`assertChain` in `agent/src/chain.ts`). Base Sepolia makes a block every 0.2 s
-(1000 blocks took 200 s), so the plan's shortest auction, 500 blocks, lasts about 100 s here, not 17 minutes. Its public
-RPC caps `eth_getLogs` at 200 blocks; the agent reads logs in chunks (`logsInChunks`).
+if the RPC serves another chain (`assertChain` in `agent/src/chain.ts`). Base Sepolia and Base mainnet both make a block
+every 0.2 s (1000 blocks took 200 s), so the plan's shortest auction, 500 blocks, lasts about 100 s on both, not 17
+minutes. The public RPC caps `eth_getLogs` at 200 blocks, so set `LOG_RPC_URL=https://base-sepolia-rpc.publicnode.com`
+(50,000-block spans); the agent caches each scan, takes the newest 150 blocks from `RPC_URL`, and retries 429s
+(`scanLogs` and `withRetry` in `agent/src/chain.ts`).
 
 ```
 cd agent
 set -a; . ./.env; set +a   # AGENT_PK; also set OPENAI_API_KEY
-export DEPLOY_NAME=base-sepolia RPC_URL=https://sepolia.base.org LLM_PROVIDER=openai LLM_CACHE=off REQUIRE_MODEL=1
+export DEPLOY_NAME=base-sepolia RPC_URL=https://sepolia.base.org LOG_RPC_URL=https://base-sepolia-rpc.publicnode.com
+export LLM_PROVIDER=openai LLM_CACHE=off REQUIRE_MODEL=1
 npx tsx src/cli.ts dry     # the model's decision for the next tranche, nothing sent
 npx tsx src/cli.ts tick    # opens the book; after BOOK_SECONDS (default 1800) with no offers, decides and sells
 npx tsx src/cli.ts settle  # after the auction's end block
@@ -146,3 +155,23 @@ nothing sold. For the live run the bidder stayed out of the book and bid only in
 dry run was saved, so this paragraph is the operator's account, not a recorded artifact.
 
 `REQUIRE_MODEL=1` stops a sale when the model gives no allowed decision, instead of letting the fixed rules sell.
+
+## The negotiated book on Base Sepolia (tranches 3 and 4, 2026-12-05 21:23-22:36 UTC)
+
+```
+cd agent
+# terminal 1, the demo buyers (team wallets; FUND_PK, BLUFFER_PK, MANIP_PK and a Groq or OpenAI key in .env)
+set -a; . ./.env; set +a
+export DEPLOY_NAME=base-sepolia RPC_URL=https://sepolia.base.org LOG_RPC_URL=https://base-sepolia-rpc.publicnode.com
+BUYER_PROVIDER=groq TICK_SECONDS=15 npx tsx src/buyers-run.ts watch
+# terminal 2, the seller, started once the offers are on chain
+LLM_PROVIDER=openai SELLER_PROVIDER=openai REQUIRE_MODEL=1 LLM_CACHE=off \
+  BOOK_SECONDS=240 REPLY_SECONDS=180 TICK_SECONDS=20 npx tsx src/cli.ts watch
+# afterwards, from the chain alone (read-only)
+npx tsx scripts/check-run.ts 2
+```
+
+Tranche 4 also ran with `AMOUNT=12000 AMOUNT_TRANCHE=4`, so a swap passed the impact gate. Every transaction, with what
+it shows, is in `deployments/base-sepolia.links.md`; the decisions are in `deployments/base-sepolia.agent.json` and the
+model's replies in `web/public/data/books/base-sepolia-t2-*.json` and `-t3-*.json`. The README's "Tranches 3 and 4"
+section gives the results and the tranche 4 caveat.

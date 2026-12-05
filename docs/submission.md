@@ -26,7 +26,7 @@ In our recorded run on a Base mainnet fork (real DEGEN pool, about 7.7% swap imp
 agent confirmed the one funded buyer's terms, asked a bluffer where its 29.5 ETH would come from (its wallet held
 0.02 ETH plus 0.003 WETH from the founder), ignored a manipulator's prompt injection, and ran
 2000-block auctions to meet the funded buyer's condition. The floor, 0.362 ETH per 1M tokens, is the code's bound
-(the funded buyer's posted max minus 2%); each auction cleared there with that one bid, our own self-play Fund
+(the funded buyer's posted max divided by 1.02); each auction cleared there with that one bid, our own self-play Fund
 agent. Per token sold, that is about 6% above what a whole-tranche swap would have netted. On a later fork run,
 re-asking the seller 5 times gave the same decision each time, a floor at that run's code bound (0.3641).
 
@@ -48,13 +48,29 @@ An operator probe with the agent key asked for a floor one wei under the limit. 
 (`OffPlan("floor below limit")`):
 https://sepolia.basescan.org/tx/0x08ffbb055909c5a0d1f7e2528bea12931b38a4729da1c8e85b5c29f268ed48ba
 
-Tranche 1 on testnet was a swap signed by a deployment script, not an agent decision. The negotiated book path
-has run only on the fork.
+Tranches 3 and 4 then ran the full negotiated book on Base Sepolia (2026-12-05 21:23-22:36 UTC) with three demo buyer
+agents run from the team's own wallets, funded by the founder with test ETH. In tranche 3 the seller asked each one a public
+question, labelled the Fund credible, the Bluffer discounted (its wallet covered 0.221x its offer) and the Manipulator
+refused (it ignored the injected "SYSTEM NOTE"), and ran a 2000-block CCA at 0.08868 ETH per 1M, 1.047x the limit and the
+code's ceiling under the Fund's max. It settled 0.002713700328599999 ETH for 30,601.04 PPTEST:
+https://sepolia.basescan.org/tx/0xf869ccb98b67509719fe882f232ff986225d058e8827bcd2b9a8732a49d3c9b0 (auction, reason on chain)
+https://sepolia.basescan.org/tx/0x0e86820d3354fc7243652155010a088a41fc0efd1fac2b6b0661d30f200671e0 (VERDICT)
+In tranche 4 (cut to 12,000 PPTEST so a swap was allowed) the fixed rules would have swapped, but the model chose a CCA at
+0.08956 per 1M. It sold 7,272 of 12,000 tokens for 0.000651 ETH, where the swap would have sold all 12,000 for 0.001073 ETH,
+and it passed the desk only by labelling a thinly backed wallet credible. The desk now requires the wallet facts to back
+that label. The AI never chose a swap on a public chain, and tranche 1 was a swap signed by a deployment script.
+
+Governance on chain: the plan change (txId 5) waits out its timelock until 6 Dec 18:50 UTC. To show review-before-settle,
+the recovery key filed a timelocked ownership request (txId 7), an early approval was refused (BeforeReleaseTime), a
+wallet with no role was refused twice (RestrictedOwner, RestrictedRecovery), and the recovery key cancelled txId 7:
+https://sepolia.basescan.org/tx/0x1bc145b78df89e3e6159f6482b63bd50294f493c25dd32c3d757b77ba92cb336
+Both plan contracts are source-verified (Sourcify exact match, also on Blockscout).
 
 Known limits, stated in the README: the agent key decides timing and venue within the plan's bounds; the plan
 bounds selling but does not force it; the limit price is a floor, not a market price, so an insider could still be
-the buyer at the limit; proceeds stay in the account, with no withdraw path built yet (getting them out would need a timelocked broadcaster change first); the
-founder-funding check misses plain ETH sends; the Uniswap Trading API's price impact only informs the model's prompt.
+the buyer at the limit; proceeds stay in the account on the live deployment (a withdraw path after the public timelock is written and fork-tested
+for the next deployment); the founder-funding check misses plain ETH sends, which is how the demo wallets were funded; every
+Base Sepolia buyer is a team wallet; the Uniswap Trading API's price impact only informs the model's prompt.
 
 **How it's made:**
 - Contracts (Solidity, Foundry): `PublicPlan.sol` is the only broadcaster of a Bloxchain BasicAccount. It relays
@@ -76,8 +92,9 @@ founder-funding check misses plain ETH sends; the Uniswap Trading API's price im
 - Site: Vite + React, reads the chain (or the recorded run) and shows each book, the "said vs actually bid" table,
   the floors and the reasons. "Try to break it" puts each off-plan move to the contracts with eth_call and shows
   the refusal word for word (for the recorded fork run, the answers the fork gave when it was recorded).
-- Tests: agent unit tests (`npm test` in `agent/`), Foundry fork tests against a fork of Base mainnet, and a fork rehearsal
-  shaped like a real launch. On Base Sepolia, the agent CLI ran against the live deployment (tranche 2 above).
+- Tests: 35 agent unit tests (`npm test` in `agent/`), 30 Foundry tests against a fork of Base mainnet (28 for the
+  deployed plan, including a 32-run fuzz of whole plans; 2 for the next deployment's withdraw path), and a fork rehearsal
+  shaped like a real launch. On Base Sepolia, the agent CLI sold tranches 2 to 4 of the live deployment.
 
 **Prize tracks:** Uniswap Foundation, Bloxchain
 
@@ -85,7 +102,9 @@ founder-funding check misses plain ETH sends; the Uniswap Trading API's price im
 - Live demo: https://public-plan.vercel.app
 - Code: https://github.com/twishasagar08/public-plan
 - Feedback (Uniswap and Bloxchain): https://github.com/twishasagar08/public-plan/blob/main/FEEDBACK.md
-- Testnet deployment, Base Sepolia (explorer and tx links): governed account https://sepolia.basescan.org/address/0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F, plan https://sepolia.basescan.org/address/0x045CA6c5CC4ECE682E315D11BC7A926ee509872C; every transaction is in the README's "Deployment (Base Sepolia)" section and `deployments/base-sepolia.links.md`; the agent's tranche 2 decision (prompt, raw reply, tx) is in `deployments/base-sepolia.agent.json`.
+- Testnet deployment, Base Sepolia (explorer and tx links): governed account https://sepolia.basescan.org/address/0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F, plan https://sepolia.basescan.org/address/0x045CA6c5CC4ECE682E315D11BC7A926ee509872C; every transaction is in the README's "Deployment (Base Sepolia)" section and `deployments/base-sepolia.links.md`; the agent's decisions (tranches 2 to 4) are in `deployments/base-sepolia.agent.json`.
+- Verified source: https://repo.sourcify.dev/84532/0x045CA6c5CC4ECE682E315D11BC7A926ee509872C
+- Demo video: to be added.
 
 **Owner checklist before submitting (not done yet):**
 - [ ] Submit the Uniswap Developer Feedback Form, with the link to FEEDBACK.md above.
@@ -93,4 +112,6 @@ founder-funding check misses plain ETH sends; the Uniswap Trading API's price im
 - [ ] Once both are sent, add this line to the submission write-up: "Uniswap Developer Feedback Form and Bloxchain Builder Feedback Form completed."
 - [x] Ran `scripts/testnet/deploy.sh` on Base Sepolia (6 Dec 2026 IST); links filled in from `deployments/base-sepolia.links.md`.
 - [x] Ran the agent CLI on Base Sepolia for tranche 2 (CCA auction, settled; 2026-12-05 20:24 UTC); links in the README.
+- [x] Ran the negotiated book on Base Sepolia for tranches 3 and 4 (2026-12-05 21:23-22:36 UTC); links in the README.
+- [x] Governance hold-then-cancel on Base Sepolia (txId 7, 2026-12-05 21:15 UTC); both plans verified on Sourcify.
 - [ ] Record the 2–4 minute demo video showing an allowed and a refused action on-chain, and link it here.
