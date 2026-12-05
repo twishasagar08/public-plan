@@ -12,14 +12,14 @@
   "start": 1796496455,
   "interval": 3600,
   "tranches": 4,
-  "sold": 1,
+  "sold": 2,
   "trancheMax": "50000000000000000000000",
   "minPriceWad": "84660593387",
-  "nextAt": 1796500182,
+  "nextAt": 1796505840,
   "coolingOffSec": 86400,
   "balances": {
-    "token": "150000000000000000000000",
-    "eth": "0",
+    "token": "114564387278902973465949",
+    "eth": "2999999999999999",
     "weth": "4748297375815592"
   },
   "sales": [
@@ -36,6 +36,21 @@
       "settleTx": null,
       "time": 1796496582,
       "block": 67873566
+    },
+    {
+      "index": 1,
+      "kind": "auction",
+      "amount": "50000000000000000000000",
+      "proceeds": "2999999999999999",
+      "unsold": "14564387278902973465949",
+      "auction": "0xb0D914ddD753735A802078439943954DdA03e975",
+      "endBlock": 67902859,
+      "floorWad": "84660593387",
+      "reason": "Selling by auction because a direct swap would move price about 4.52%, which is above the 1.50% impact tolerance. A Uniswap CCA auction lets the tranche clear gradually while respecting the on-chain limit price.",
+      "tx": "0xc700a51dee259b1d9e07abe63a7bfd72a82348676121a81f410c8d7bafee8a98",
+      "settleTx": "0x30101498cd0637fb813965267f90210283ee0d8c1f7d63dde0e1bf53a923dfa6",
+      "time": 1796502240,
+      "block": 67901859
     }
   ],
   "changes": [
@@ -63,10 +78,37 @@
       "releaseFromAccount": true
     }
   ],
-  "posts": [],
-  "bids": [],
-  "now": 1796499440,
-  "block": 67887857,
+  "posts": [
+    {
+      "tranche": 1,
+      "from": "0x4a9b1E16f794b581527BB8D2E4974560D3e12fD4",
+      "amount": "0",
+      "priceWad": "0",
+      "text": "OPEN: tranche 2 of 4, up to 50,000 PPTEST, due now. Limit 0.0847 ETH per 1M. Post an offer (amount = ETH you commit, priceWad = your max price) and say any conditions. Sales settle only in a public Uniswap CCA auction or swap.",
+      "time": 1796500379,
+      "tx": "0x0f155170cec27dc305d210cd8634987606af9ffd1edfac7a63d5e6206394813d"
+    },
+    {
+      "tranche": 2,
+      "from": "0x4a9b1E16f794b581527BB8D2E4974560D3e12fD4",
+      "amount": "0",
+      "priceWad": "0",
+      "text": "OPEN: tranche 3 of 4, up to 50,000 PPTEST, due in 60 min. Limit 0.0847 ETH per 1M. Post an offer (amount = ETH you commit, priceWad = your max price) and say any conditions. Sales settle only in a public Uniswap CCA auction or swap.",
+      "time": 1796502242,
+      "tx": "0xc854ac4810fe1b964daa2812a6d9349b53b1b7449c4f2bdc17c9b8ea0bdd2069"
+    }
+  ],
+  "bids": [
+    {
+      "auction": "0xb0D914ddD753735A802078439943954DdA03e975",
+      "owner": "0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822",
+      "price": "6841653316447674445950",
+      "amount": "3000000000000000",
+      "tx": "0xe7b887324ccb574561ed09f7a61048e046ace7f3ad88f4978cec3b11ebbc07f5"
+    }
+  ],
+  "now": 1796503293,
+  "block": 67907124,
   "governance": {
     "sdk": "2.0.2",
     "protocolVersion": "1.1.0",
@@ -166,8 +208,8 @@
         "newBroadcaster": "0x5CCbbA6b6132522549E661A467e31Aa2F23Fb8EC"
       }
     ],
-    "block": 67887868,
-    "now": 1796499442
+    "block": 67907140,
+    "now": 1796503296
   },
   "refused": [
     {
@@ -185,6 +227,14 @@
       "block": 67873729,
       "gasUsed": "70936",
       "says": "BeforeReleaseTime(1796583011, 1796496614)"
+    },
+    {
+      "label": "the agent key asks for an auction floor one wei under the limit price (OffPlan \"floor below limit\"; operator probe, not a model decision)",
+      "tx": "0x08ffbb055909c5a0d1f7e2528bea12931b38a4729da1c8e85b5c29f268ed48ba",
+      "status": "reverted",
+      "block": 67901947,
+      "gasUsed": "48190",
+      "says": "OffPlan(\"floor below limit\")"
     }
   ],
   "scripted": [
@@ -221,10 +271,10 @@
     },
     "changeNow": {
       "refused": true,
-      "says": "BeforeReleaseTime(1796583011, 1796499446)"
+      "says": "BeforeReleaseTime(1796583011, 1796503300)"
     }
   },
-  "readAt": 1796499446,
+  "readAt": 1796503300,
   "testnet": true,
   "explorer": "https://sepolia.basescan.org"
 }

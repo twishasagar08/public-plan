@@ -236,7 +236,7 @@ export default function Plan() {
               ))}
             </div>
             <p className="note muted reveal">
-              The deployment script sent these on purpose to show the account refusing them. The status and gas come from each receipt;
+              We sent these on purpose, from the deployment script and from an operator probe with the agent key, to show the plan and the account refusing them. The status and gas come from each receipt;
               the error is the transaction re-run with eth_call at the block before it.
             </p>
           </>

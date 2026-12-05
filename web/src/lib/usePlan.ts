@@ -75,11 +75,11 @@ async function loadLive(): Promise<PlanData> {
     d.refused = refused;
     // only the deployment script's own sale (scripts/testnet/links.py names it for SellTranche.s.sol)
     d.scripted = net.txs.filter((t) => t.kind === "allowed" && /agent-signed tranche sold through the plan/.test(t.label)).map((t) => t.hash);
-    return { ...withAccountReleaseTimes(d), rpc: cfg.rpc, explorer: cfg.explorer, testnet: true };
+    return { ...withAccountReleaseTimes(d), personas: s.personas, rpc: cfg.rpc, explorer: cfg.explorer, testnet: true };
   } catch (e) {
     console.warn("live read failed, showing the last saved read of Base Sepolia", e);
     const d: PlanData = await fetch(cfg.snapshot).then((r) => r.json());
-    return { ...d, explorer: cfg.explorer, testnet: true, snapshot: cfg.snapshot };
+    return { ...d, personas: s.personas, explorer: cfg.explorer, testnet: true, snapshot: cfg.snapshot };
   }
 }
 

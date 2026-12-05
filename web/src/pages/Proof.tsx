@@ -48,8 +48,8 @@ function DeployTxs({ x }: { x: string }) {
   if (!net) return null;
   return (
     <div className="panel reveal deploy-txs">
-      <h3>Every transaction the deployment sent</h3>
-      <p className="muted small">From deployments/base-sepolia.links.md, written by scripts/testnet/deploy.sh. Sales and bids the agent sends later are read from the plan's events on the Plan page.</p>
+      <h3>Every transaction the deployment and the agent run sent</h3>
+      <p className="muted small">From deployments/base-sepolia.links.md: written by scripts/testnet/deploy.sh, then the AI agent's tranche 2 run (5 Dec 2026 UTC) added after it. Later sales and bids are read from the plan's events on the Plan page.</p>
       <ol>
         {net.txs.map((t) => (
           <li key={t.hash} className={t.kind}>
