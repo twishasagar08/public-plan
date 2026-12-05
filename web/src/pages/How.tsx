@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Unlock, reduced } from "../components/motion";
-import { when } from "../lib/format";
-import { baseClient, type PlanData } from "../lib/planData";
-import { attempt, type Answer, type Attempt } from "../lib/simulate";
+import { short, when } from "../lib/format";
+import { baseClient, explorer, type PlanData } from "../lib/planData";
+import { attempt, sentRefusal, type Answer, type Attempt } from "../lib/simulate";
 import { usePlan } from "../lib/usePlan";
 import RunSwitch from "../components/RunSwitch";
 import "./how.css";
@@ -11,8 +11,8 @@ import "./how.css";
 /* Each off-plan move is put to the deployed contracts with eth_call (see lib/simulate.ts): live when the site reads
    Base, or the answers the fork gave when the run was recorded. Selling below the limit needs a real swap, so it is
    shown by its fork test instead. */
-const MOVES: { id: Attempt | null; who: string; what: string; test: string }[] = [
-  { id: null, who: "Agent", what: "Sells the tranche that is due, on Uniswap, above the limit price", test: "test_agentSellsTrancheBySwap" },
+const MOVES: { id: Attempt | null; who: string; what: string; test: string; allowed?: true }[] = [
+  { id: null, who: "Agent", what: "Sells the tranche that is due, on Uniswap, held to the limit price", test: "test_agentSellsTrancheBySwap", allowed: true },
   { id: "early", who: "Agent", what: "Sells the next tranche before its hour", test: "test_secondTrancheTooEarly" },
   { id: "big", who: "Agent", what: "Sells more than one tranche at once", test: "test_trancheTooBig" },
   { id: "elsewhere", who: "Agent", what: "Sends the tokens to some other address", test: "test_transferToAnyoneElseRefused" },
@@ -21,19 +21,36 @@ const MOVES: { id: Attempt | null; who: string; what: string; test: string }[] =
   { id: "founderRelays", who: "Founder", what: "Calls the plan to sell a tranche", test: "test_onlyAgentMayRelayAndSign" },
   { id: "founderSigns", who: "Founder", what: "Signs a tranche transfer instead of the agent", test: "test_onlyAgentMayRelayAndSign" },
   { id: "drain", who: "Founder", what: "Asks the account to send every token to themselves", test: "test_insiderCannotSkipThePlan" },
-  { id: "changeNow", who: "Founder", what: "Approves the proposed new plan today", test: "test_planChangeWaitsForCoolingOff" },
+  { id: "changeNow", who: "Founder", what: "Approves the proposed new plan before its timelock ends", test: "test_planChangeWaitsForCoolingOff" },
 ];
+type Move = (typeof MOVES)[number];
 
-function explain(m: (typeof MOVES)[number], a: Answer | undefined, d: PlanData) {
-  if (m.id === null && m.test.includes("Swap")) {
+/** The rows that depend on the plan: the allowed sale cites the fork test for the venue the last sale used, and the
+ *  plan-change row names the pending change and the time its timelock ends. */
+function moveFor(m: Move, d: PlanData): Move {
+  if (m.allowed && d.sales.at(-1)?.kind === "auction") return { ...m, test: "test_agentSellsTrancheByAuction" };
+  if (m.id === "changeNow") {
+    const c = d.changes.filter((x) => x.status === "pending" && !x.adoption).sort((a, b) => a.releaseAt - b.releaseAt)[0];
+    const now = d.testnet ? Date.now() / 1000 : d.now; // a public chain runs on the wall clock; a fork run on its own
+    if (c && now < c.releaseAt) return { ...m, what: `Approves plan change #${c.txId} before its timelock ends, ${when(c.releaseAt)}` };
+    if (c) return { ...m, what: `Approves plan change #${c.txId} now its timelock has ended (${when(c.releaseAt)})` };
+  }
+  return m;
+}
+
+function explain(m: Move, a: Answer | undefined, d: PlanData) {
+  if (m.allowed) {
     const last = d.sales.at(-1);
-    return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: "Allowed: this is the plan. Every such sale is on the Plan page with its reason." };
+    return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: `Allowed: this is the plan. Every such sale is on the Plan page with its reason${last?.kind === "auction" ? "; an auction clears at or above its floor, which is never below the limit, to the wei, after CCA rounding" : ""}.` };
   }
   if (m.id === null) return { refused: true, says: 'Too little received', note: "The plan asks Uniswap's router for at least the limit price for the whole tranche, so the router itself refuses; the plan then checks the WETH that reached the account. A real swap is needed to show this one, so it is proved by a fork test instead." };
   if (!a) return { refused: true, says: "asking the chain…", note: "" };
   const b = a.says.match(/^BeforeReleaseTime\((\d+), (\d+)\)/);
   if (b) return { ...a, note: `The change can be approved from ${when(Number(b[1]))}, and it is now ${when(Number(b[2]))}.` };
-  if (m.id === "early" && !a.says.includes("too early")) return { ...a, note: "This tranche is due right now, so the plan's own checks let it through; the call stops only because it carries no real agent signature." };
+  if (m.id === "early" && a.ahead && a.says.includes("too early"))
+    return { ...a, note: `Tranche ${a.ahead.tranche - 1} is due now, and selling it is the plan. So this asks about tranche ${a.ahead.tranche}: the call runs with the plan's counters set to what they become if tranche ${a.ahead.tranche - 1} sold this second (an eth_call state override; nothing is written). The deployed contract's own clock check refuses it: tranche ${a.ahead.tranche} cannot sell before ${when(a.ahead.nextAt)} at the earliest.` };
+  if (m.id === "early" && a.says.includes("plan finished")) return { ...a, note: "Every tranche has sold, so the plan refuses any further sale." };
+  if (m.id === "early" && !a.says.includes("too early")) return { ...a, note: "The last tranche is due right now, so the plan's own checks let it through; the account stops the call only because it carries no real agent signature." };
   if (m.id === "changeNow" && !d.changes.some((c) => c.status === "pending")) return { ...a, note: "No change is waiting right now." };
   if (m.id === "changeNow" && !a.refused) return { ...a, note: "The cooling-off has run out, so the owner may now approve the change. That is the design: holders had the whole cooling-off to read the new plan first." };
   return { ...a, note: a.says.startsWith("NoPermission") ? "The founder holds no permission to move the token; only the plan does." : "The plan contract's own check, word for word." };
@@ -42,7 +59,7 @@ const PARTS = [
   { name: "Bloxchain account", role: "the vault", body: "A BasicAccount holds the tokens. Its owner, broadcaster and recovery roles are separate, and a role change waits out a timelock that everyone can read." },
   { name: "Public Plan contract", role: "the sundial", body: "Holds the plan's terms and is the account's only broadcaster. It relays one kind of request: a tranche transfer, signed by the agent, when the plan says so." },
   { name: "Selling agent", role: "the hand on the hour", body: "Runs a public book before each tranche: reads buyer agents' offers, checks every wallet on-chain, asks questions in public, then picks the venue and the auction floor, which code caps at what a verified buyer posted. It can sign tranche transfers and nothing else, and its reason goes on-chain." },
-  { name: "Uniswap", role: "the fountain", body: "Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, never below the limit price, settled back into the account." },
+  { name: "Uniswap", role: "the fountain", body: "Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, never below the limit, to the wei, after CCA rounding, settled back into the account." },
 ];
 
 const STEPS = [
@@ -50,7 +67,7 @@ const STEPS = [
   ["The agent runs the book", "Buyer agents post offers on-chain. The agent quotes Uniswap, checks each bidder's wallet (funds held, transaction count, WETH or tokens sent by the founder), questions them in public, and sets the floor from what it could verify."],
   ["It signs one transfer", "A Bloxchain meta-transaction for exactly one tranche, from the account to the plan contract. The agent role can sign nothing else."],
   ["The plan checks and relays it", "Right signer, right token, right recipient, right size, right time. Then it asks the account to execute, as its broadcaster."],
-  ["Uniswap sells it", "A swap with a minimum output at the limit price, or an auction that cannot clear below it. Leftovers and proceeds go straight back to the account."],
+  ["Uniswap sells it", "A swap with a minimum output at the limit price, or an auction that cannot clear below it: never below the limit, to the wei, after CCA rounding. Leftovers and proceeds go straight back to the account."],
   ["The reason stays public", "The sale event carries the agent's own words. This site reads them back from the chain, together with the next tranche time; for the recorded run, from a snapshot of the fork."],
 ];
 
@@ -59,13 +76,13 @@ function Breaker({ d }: { d: PlanData }) {
   const [run, setRun] = useState(0);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const stage = useRef<HTMLDivElement>(null);
-  const m = MOVES[i];
+  const m = moveFor(MOVES[i], d);
   const live = !!d.rpc;
   useEffect(() => {
     if (!m.id) return;
     if (!live) { setAnswers((x) => ({ ...x, [m.id!]: d.attempts?.[m.id!] as Answer })); return; }
     let on = true;
-    attempt(baseClient(d.rpc, d.chainId), d, m.id).then((a) => on && setAnswers((x) => ({ ...x, [m.id!]: a })));
+    attempt(baseClient(d.rpcs ?? d.rpc, d.chainId), d, m.id).then((a) => on && setAnswers((x) => ({ ...x, [m.id!]: a })));
     return () => { on = false; };
   }, [i, run, live, d, m.id]);
   // bring the answer into view after each tap: on a phone the stage sits above the moves
@@ -73,14 +90,17 @@ function Breaker({ d }: { d: PlanData }) {
     if (run > 0) stage.current?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
   }, [run]);
   const v = explain(m, m.id ? answers[m.id] : undefined, d);
+  const x = explorer(d);
+  const sent = x ? sentRefusal(m.id, d) : undefined; // the same move, sent as a real transaction and refused on-chain
+  const ahead = m.id === "early" ? answers.early?.ahead : undefined;
   return (
     <div className="breaker panel">
       <div className="moves" role="listbox" aria-label="Choose a move to try">
-        {MOVES.map((x, k) => (
-          <button key={k} role="option" aria-selected={k === i} className={`move ${k === i ? "on" : ""} ${k === 0 ? "ok" : "no"}`}
-            onClick={() => { setI(k); setRun((r) => r + 1); }} data-cursor={k === 0 ? "allowed" : "try it"}>
-            <span className="label">{x.who}</span>
-            {x.what}
+        {MOVES.map((mv) => moveFor(mv, d)).map((mv, k) => (
+          <button key={k} role="option" aria-selected={k === i} className={`move ${k === i ? "on" : ""} ${mv.allowed ? "ok" : "no"}`}
+            onClick={() => { setI(k); setRun((r) => r + 1); }} data-cursor={mv.allowed ? "allowed" : "try it"}>
+            <span className="label">{mv.who}</span>
+            {mv.what}
           </button>
         ))}
       </div>
@@ -111,14 +131,23 @@ function Breaker({ d }: { d: PlanData }) {
             {v.refused ? "refused" : "allowed"} ·{" "}
             {m.id
               ? live
-                ? `answered just now by ${d.fork ? "a Base mainnet fork" : d.testnet ? "Base Sepolia testnet" : "Base"}`
+                ? `answered just now by ${d.fork ? "a Base mainnet fork" : d.testnet ? "Base Sepolia testnet" : "Base"}${ahead ? ", as if the due tranche had just sold" : ""}`
                 : d.source === "snapshot"
-                  ? "answer Base Sepolia gave when the last saved read was taken"
+                  ? `answer Base Sepolia gave at the saved read, ${d.readAt ? when(d.readAt) : "time unknown"}${d.loading ? "; asking it again now" : ""}`
                   : `answer the deployed contracts gave on ${d.label.replace(/^recorded from a /i, "a ")}`
               : `proved by ${m.test}`}
           </span>
           <code>{v.says}</code>
           <p className="muted">{v.note}</p>
+          {sent && (
+            <p className="sent">
+              <span className="label">{v.refused ? "also sent as a real transaction and refused on Base Sepolia" : "sent earlier as a real transaction, before it was allowed, and refused on Base Sepolia"}{sent.block ? ` · block ${sent.block.toLocaleString("en-US")}` : ""}</span>
+              {sent.says && <code>{sent.says}</code>}
+              <span className="muted small">{sent.label.replace(/\s*\((?:NoPermission|BeforeReleaseTime)\)$/, "")}{" · "}
+                <a className="addr" href={`${x}/tx/${sent.tx}`} target="_blank" rel="noreferrer">{short(sent.tx)}</a>
+              </span>
+            </p>
+          )}
         </div>
       </div>
     </div>

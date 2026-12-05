@@ -1,11 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import type { Address, Hex } from "viem";
-import type { PlanData } from "./planData";
+import type { Address } from "viem";
+import type { PlanData, TxLink } from "./planData";
 
-type TxLink = { label: string; hash: Hex; kind: "allowed" | "refused" | "step" };
 /** public/data/base-sepolia.json, copied from deployments/ at build time by scripts/testnet-data.ts */
 export type Testnet = { chainId: number; deployment: { plan: Address; deployBlock: number; account: Address }; addresses: { name: string; address: Address }[]; txs: TxLink[] };
-type Live = { deployment: string; snapshot: string; rpc: string; logRpcs: [string, number][]; explorer: string };
+type Live = { deployment: string; snapshot: string; rpc: string; rpcs?: string[]; logRpcs: [string, number][]; explorer: string };
 type Site = { live: Live | null; recorded: { snapshot: string; date: string }; personas?: Record<string, string>; books?: string };
 
 /** Which run the pages show: the live testnet plan, or the run recorded on a Base mainnet fork. */
@@ -30,7 +29,25 @@ async function loadFork(): Promise<PlanData> {
   return { ...d, personas: { ...s.personas, ...d.personas }, books: d.books ?? s.books, snapshot: s.recorded.snapshot };
 }
 
-/** The live plan on Base Sepolia, read in the browser; if the RPC cannot be read, the last saved read of it. */
+/** The last saved read of the live plan (scripts/testnet-data.ts), with the labelled transactions from deployments/. */
+async function loadSaved(loading: boolean): Promise<PlanData> {
+  const s = await getSite();
+  const [d, net] = await Promise.all([fetch(s.live!.snapshot).then((r) => r.json() as Promise<PlanData>), getTestnet()]);
+  return { ...d, personas: s.personas, explorer: s.live!.explorer, testnet: true, snapshot: s.live!.snapshot, links: net.txs, loading };
+}
+
+/** Asks each RPC for its chain id at once; returns the ones that answered for this chain, in the configured order. A
+ *  rate-limited RPC is reachable (its reads are retried), so it stays in the list, after the others. */
+async function reachable(rpcs: string[], chainId: number): Promise<string[]> {
+  const answers = await Promise.all(rpcs.map((rpc) =>
+    fetch(rpc, {
+      method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(8_000),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
+    }).then(async (r) => (r.status === 429 ? "busy" : Number((await r.json()).result) === chainId ? "ok" : "wrong")).catch(() => "down")));
+  return [...rpcs.filter((_, i) => answers[i] === "ok"), ...rpcs.filter((_, i) => answers[i] === "busy")];
+}
+
+/** The live plan on Base Sepolia, read in the browser; if no RPC can be read, the last saved read of it. */
 async function loadLive(): Promise<PlanData> {
   const s = await getSite();
   const cfg = s.live!;
@@ -45,15 +62,12 @@ async function loadLive(): Promise<PlanData> {
   }
   const net = await getTestnet();
   try {
-    // one quick request first, so an unreachable RPC falls back at once instead of after every retry
-    const probe = await fetch(cfg.rpc, {
-      method: "POST", headers: { "content-type": "application/json" }, signal: AbortSignal.timeout(10_000),
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
-    }).then((r) => (r.status === 429 ? { result: net.chainId } : r.json())); // rate-limited is reachable: the reads below retry
-    if (Number(probe.result) !== net.chainId) throw new Error(`RPC answered chain ${probe.result}`);
-    const client = baseClient(cfg.rpc, net.chainId);
+    // one quick request to each RPC first, so an unreachable one is dropped at once instead of after every retry
+    const rpcs = await reachable(cfg.rpcs ?? [cfg.rpc], net.chainId);
+    if (!rpcs.length) throw new Error("no RPC answered");
+    const client = baseClient(rpcs, net.chainId); // viem fallback: a failed or rate-limited request goes to the next RPC
     const read = async () => {
-      // state from the configured RPC; event logs from the first endpoint whose eth_getLogs range answers
+      // state from the RPCs above; event logs from the first endpoint whose eth_getLogs range answers
       for (const [rpc, step] of cfg.logRpcs) {
         try {
           return await readPlanData(client, net.deployment.plan, net.deployment.deployBlock, "", { client: baseClient(rpc, net.chainId), step: BigInt(step) });
@@ -75,11 +89,10 @@ async function loadLive(): Promise<PlanData> {
     d.refused = refused;
     // only the deployment script's own sale (scripts/testnet/links.py names it for SellTranche.s.sol)
     d.scripted = net.txs.filter((t) => t.kind === "allowed" && /agent-signed tranche sold through the plan/.test(t.label)).map((t) => t.hash);
-    return { ...withAccountReleaseTimes(d), personas: s.personas, rpc: cfg.rpc, explorer: cfg.explorer, testnet: true };
+    return { ...withAccountReleaseTimes(d), personas: s.personas, rpc: rpcs[0], rpcs, explorer: cfg.explorer, testnet: true, links: net.txs };
   } catch (e) {
     console.warn("live read failed, showing the last saved read of Base Sepolia", e);
-    const d: PlanData = await fetch(cfg.snapshot).then((r) => r.json());
-    return { ...d, personas: s.personas, explorer: cfg.explorer, testnet: true, snapshot: cfg.snapshot };
+    return loadSaved(false);
   }
 }
 
@@ -99,6 +112,7 @@ export function useView(): View {
 }
 
 const cache: Partial<Record<View, Promise<PlanData>>> = {};
+const settled: Partial<Record<View, boolean>> = {}; // the first read of the view has landed
 const REFRESH_MS = 120_000; // the live plan is read again every two minutes, so new tranches and bids appear
 
 function load(v: View, fresh = false): Promise<PlanData> {
@@ -127,7 +141,9 @@ export function usePlan() {
         load(v, true).then((n) => { if (!on) return; if (n.source === "live") setData(n); again(n); });
       }, d.source === "live" ? REFRESH_MS : 15_000);
     };
-    load(v).then((d) => { if (on) { setData(d); again(d); } });
+    // the live view shows the saved read at once, labelled with its time, and swaps in the live read when it lands
+    if (v === "live" && !devFork && !settled.live) loadSaved(true).then((d) => { if (on && !settled.live) setData(d); }).catch(() => undefined);
+    load(v).then((d) => { settled[v] = true; if (on) { setData(d); again(d); } });
     return () => { on = false; clearTimeout(timer); };
   }, [v]);
   return data;

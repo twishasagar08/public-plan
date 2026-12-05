@@ -13,7 +13,7 @@ const SRC = here("../../deployments/");
 const OUT = here("../public/data/base-sepolia.json");
 const SNAP = here("../public/data/base-sepolia-snapshot.json");
 const site = JSON.parse(readFileSync(here("../public/data/site.json"), "utf8"));
-const cfg = site.live as { rpc: string; logRpcs: [string, number][]; explorer: string };
+const cfg = site.live as { rpc: string; rpcs?: string[]; logRpcs: [string, number][]; explorer: string };
 
 export type TxLink = { label: string; hash: Hex; kind: "allowed" | "refused" | "step" };
 export type Testnet = { source: string; chainId: number; deployment: Record<string, string | number>; addresses: { name: string; address: Address }[]; txs: TxLink[] };
@@ -37,7 +37,7 @@ if (existsSync(new URL("base-sepolia.links.md", SRC))) {
 if (process.env.SKIP_SNAPSHOT) process.exit(0);
 const net = JSON.parse(readFileSync(OUT, "utf8")) as Testnet;
 try {
-  const client = baseClient(cfg.rpc, net.chainId);
+  const client = baseClient(cfg.rpcs ?? cfg.rpc, net.chainId);
   let data;
   for (const [rpc, step] of cfg.logRpcs) {
     const logs: LogSource = { client: baseClient(rpc, net.chainId), step: BigInt(step) };
@@ -55,8 +55,8 @@ try {
   data.scripted = net.txs.filter((t) => t.kind === "allowed" && /agent-signed tranche sold through the plan/.test(t.label)).map((t) => t.hash);
   data.attempts = {};
   for (const w of ["early", "big", "elsewhere", "talkedDown", "founderRelays", "founderSigns", "drain", "changeNow"] as Attempt[]) {
-    const { refused, says } = await attempt(client, data, w);
-    data.attempts[w] = { refused, says };
+    const { refused, says, ahead } = await attempt(client, data, w);
+    data.attempts[w] = { refused, says, ...(ahead ? { ahead } : {}) };
   }
   Object.assign(data, { label: `Base Sepolia testnet · test token ${data.symbol}`, source: "snapshot", readAt: Math.floor(Date.now() / 1000), testnet: true, explorer: cfg.explorer });
   writeFileSync(SNAP, JSON.stringify(data, null, 2) + "\n");

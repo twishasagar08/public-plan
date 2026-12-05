@@ -1,6 +1,6 @@
 // Reads a Public Plan from Base or Base Sepolia: the plan's terms, every sale with the agent's published reason, and every plan
 // change waiting out its cooling-off. Plain viem, so the site (live) and the agent's snapshot script share it.
-import { createPublicClient, getAddress, http, keccak256, parseAbi, parseAbiItem, toHex, type Address, type Hex, type PublicClient } from "viem";
+import { createPublicClient, fallback, getAddress, http, keccak256, parseAbi, parseAbiItem, toHex, type Address, type Hex, type PublicClient } from "viem";
 import { base, baseSepolia } from "viem/chains";
 import type { Governance } from "./governance.js";
 
@@ -73,6 +73,9 @@ export type Change = {
   releaseFromAccount?: boolean; // releaseAt is the account's own record (getTransaction), not request time + timelock
 };
 
+/** A labelled transaction from deployments/base-sepolia.links.md; "refused" ones were sent expecting the chain to refuse them. */
+export type TxLink = { label: string; hash: Hex; kind: "allowed" | "refused" | "step" };
+
 /** A transaction the deployment script sent on a public chain and expected to fail; its outcome is read back from the chain. */
 export type Refused = {
   label: string;
@@ -116,7 +119,10 @@ export type PlanData = {
   refused?: Refused[];
   scripted?: Hex[]; // sales the deployment script sent (deployments/*.links.md "ALLOWED"), not the AI agent
   rpc?: string; // set when read live, so pages can ask the chain more questions
-  attempts?: Record<string, { refused: boolean; says: string }>; // recorded answers to off-plan moves
+  rpcs?: string[]; // every RPC the live read may use, in order (viem fallback), the first being rpc
+  loading?: boolean; // a saved read shown while the live read is still under way
+  links?: TxLink[]; // deployments/base-sepolia.links.md: every transaction the team sent on the public chain, labelled
+  attempts?: Record<string, { refused: boolean; says: string; ahead?: { tranche: number; nextAt: number } }>; // recorded answers to off-plan moves
   personas?: Record<string, string>; // lower-case address -> name of one of our own demo buyer agents
   snapshot?: string; // path of the recorded run's JSON, when the site shows one
   books?: string; // file prefix of the desk transcripts under /data/books, when this run has them
@@ -125,9 +131,14 @@ export type PlanData = {
 
 export const chainOf = (chainId = 8453) => (chainId === baseSepolia.id ? baseSepolia : base);
 
-export function baseClient(rpc = "https://mainnet.base.org", chainId = 8453): PublicClient {
+/** A client for one RPC, or for several in order: when one fails or rate-limits a request, the next one answers it
+ *  (viem's fallback transport; a contract revert is an answer, so it is never retried elsewhere). */
+export function baseClient(rpc: string | string[] = "https://mainnet.base.org", chainId = 8453): PublicClient {
   // JSON-RPC batches: a page load makes dozens of reads, and public RPCs rate-limit by request
-  return createPublicClient({ chain: chainOf(chainId), transport: http(rpc, { batch: { batchSize: 20, wait: 20 }, retryCount: 4 }) }) as PublicClient;
+  const one = (u: string) => http(u, { batch: { batchSize: 20, wait: 20 }, retryCount: 4 });
+  const rpcs = typeof rpc === "string" ? [rpc] : rpc;
+  const transport = rpcs.length > 1 ? fallback(rpcs.map(one), { retryCount: 3 }) : one(rpcs[0]);
+  return createPublicClient({ chain: chainOf(chainId), transport }) as PublicClient;
 }
 
 /** Where event logs are read, when not from the main client: public RPCs cap eth_getLogs ranges very differently

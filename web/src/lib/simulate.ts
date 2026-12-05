@@ -16,7 +16,21 @@ const abi = parseAbi([
   "function executeWithTimeLock(address target, uint256 value, bytes4 functionSelector, bytes params, uint256 gasLimit, bytes32 operationType) returns (uint256)",
   "error BeforeReleaseTime(uint256 releaseTime, uint256 currentTime)",
   "error OffPlan(string why)",
+  // the Bloxchain account's own errors (@bloxchain/contracts BasicAccount ABI), so its refusals read as words too
   "error NoPermission(address caller)",
+  "error NotSupported()",
+  "error RestrictedOwner(address caller, address owner)",
+  "error RestrictedRecovery(address caller, address recovery)",
+  "error RestrictedOwnerRecovery(address caller, address owner, address recovery)",
+  "error PendingSecureRequest()",
+  "error InvalidOperation(address item)",
+  "error InvalidPayment()",
+  "error ItemNotFound(address item)",
+  "error ResourceNotFound(bytes32 resourceId)",
+  "error MetaTxHandlerContractMismatch(address signedContract, address entryContract)",
+  "error MetaTxHandlerSelectorMismatch(bytes4 signedSelector, bytes4 entrySelector)",
+  "error OnlyCallableByContract(address caller, address contractAddress)",
+  "error InternalFunctionNotAccessible(bytes4 functionSelector)",
 ]);
 const FEE = 3000; // a fee tier the plan allows, so its own checks on the tranche decide
 const ERC20_TRANSFER = "0xa9059cbb" as Hex;
@@ -40,7 +54,29 @@ function tranche(d: PlanData, o: { to?: Address; amount?: bigint; signer?: Addre
 }
 
 export type Attempt = "early" | "big" | "elsewhere" | "talkedDown" | "founderRelays" | "founderSigns" | "drain" | "changeNow";
-export type Answer = { refused: boolean; says: string; raw?: Hex };
+/** ahead: set when "early" was asked about the tranche after the one that is due (see earlyCall) */
+export type Answer = { refused: boolean; says: string; raw?: Hex; ahead?: { tranche: number; nextAt: number } };
+
+/** PublicPlan storage slot 0 packs `uint16 sold` (low 2 bytes) and `uint64 nextAt` (the next 8 bytes); read with
+ *  `cast storage <plan> 0` against the deployed contract. */
+const SLOT0 = ("0x" + "0".repeat(64)) as Hex;
+
+/** "Sells the next tranche before its hour". While a tranche is waiting for its hour the chain is asked as it is. Once
+ *  it is due, the plan would rightly let it through, so the call asks about the tranche after it instead: an eth_call
+ *  with the plan's counters overridden to what they become if the due tranche sold this second (sold + 1, nextAt =
+ *  now + interval). Nothing is written; the refusal comes from the deployed bytecode's own clock check. */
+async function earlyCall(client: PublicClient, d: PlanData) {
+  const head = await client.getBlock();
+  const [sold, nextAt] = await Promise.all(["sold", "nextAt"].map((f) => client.readContract({ address: d.plan, abi: planClock, functionName: f } as never) as Promise<bigint | number>));
+  const now = Number(head.timestamp), due = now >= Number(nextAt) && Number(sold) + 1 < d.tranches;
+  if (!due) return { ahead: undefined, override: undefined };
+  const next = BigInt(now + d.interval), packed = (next << 16n) | BigInt(Number(sold) + 1);
+  return {
+    ahead: { tranche: Number(sold) + 2, nextAt: Number(next) },
+    override: [{ address: d.plan, stateDiff: [{ slot: SLOT0, value: ("0x" + packed.toString(16).padStart(64, "0")) as Hex }] }],
+  };
+}
+const planClock = parseAbi(["function sold() view returns (uint16)", "function nextAt() view returns (uint64)"]);
 
 export async function attempt(client: PublicClient, d: PlanData, which: Attempt): Promise<Answer> {
   const handlerSelector = encodeFunctionData({ abi, functionName: "requestAndApproveExecution", args: [tranche(d, { handlerSelector: "0x00000000" })] }).slice(0, 10) as Hex;
@@ -58,12 +94,29 @@ export async function attempt(client: PublicClient, d: PlanData, which: Attempt)
       d.token, 0n, ERC20_TRANSFER, encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [d.owner, BigInt(d.balances.token)]), 200_000n, keccak256(toHex("ERC20_TRANSFER"))] }) },
     changeNow: { from: d.owner, to: d.account, data: encodeFunctionData({ abi, functionName: "updateBroadcasterDelayedApproval", args: [BigInt(d.changes.find((c) => c.status === "pending")?.txId ?? 0)] }) },
   };
+  const early = which === "early" ? await earlyCall(client, d) : { ahead: undefined, override: undefined };
   try {
-    await client.call({ account: calls[which].from, to: calls[which].to, data: calls[which].data });
-    return { refused: false, says: "the call would go through" };
+    await client.call({ account: calls[which].from, to: calls[which].to, data: calls[which].data, stateOverride: early.override });
+    return { refused: false, says: "the call would go through", ahead: early.ahead };
   } catch (e) {
-    return decodeRevert(e);
+    return { ...decodeRevert(e), ahead: early.ahead };
   }
+}
+
+/** The transaction the team actually sent for a move, if one was refused on-chain (deployments/base-sepolia.links.md). */
+const SENT: Partial<Record<Attempt, RegExp>> = {
+  early: /too early/i,
+  talkedDown: /floor below limit/i,
+  drain: /NoPermission/,
+  changeNow: /BeforeReleaseTime/,
+};
+export function sentRefusal(which: Attempt | null, d: PlanData): (Refused & { label: string }) | undefined {
+  const re = which && SENT[which];
+  if (!re) return undefined;
+  const fromLinks = d.links?.find((t) => t.kind === "refused" && re.test(t.label));
+  const read = d.refused?.find((r) => re.test(r.label) || (!!r.says && re.test(r.says)));
+  if (read) return read;
+  return fromLinks && { label: fromLinks.label, tx: fromLinks.hash };
 }
 
 /** The contracts' own words for a failed call: a known custom error decoded, else the raw selector or message. */

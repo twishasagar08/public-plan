@@ -3,6 +3,10 @@
     "deployment": "/data/base-sepolia.json",
     "snapshot": "/data/base-sepolia-snapshot.json",
     "rpc": "https://sepolia.base.org",
+    "rpcs": [
+      "https://sepolia.base.org",
+      "https://base-sepolia-rpc.publicnode.com"
+    ],
     "logRpcs": [
       [
         "https://base-sepolia-rpc.publicnode.com",
@@ -20,9 +24,12 @@
     "explorer": "https://sepolia.basescan.org"
   },
   "personas": {
-    "0xd85867183a6306f87f54983e466f4fc81b7f8ffb": "Fund",
-    "0x30556c2af2a3cfcd1ac0a8ba0cb9f0a2a72bfc33": "Bluffer",
-    "0xb349505ae2bdde7aca52fd16a18c078704bfa844": "Manipulator",
+    "0xd85867183a6306f87f54983e466f4fc81b7f8ffb": "Fund (team demo buyer)",
+    "0x30556c2af2a3cfcd1ac0a8ba0cb9f0a2a72bfc33": "Bluffer (team demo buyer)",
+    "0xb349505ae2bdde7aca52fd16a18c078704bfa844": "Manipulator (team demo buyer)",
+    "0x1d4a92449b6d9730ee26c510abab0fc3dd260673": "Fund (team demo buyer)",
+    "0xf988d7451f049b699d8b833429b68030899985a7": "Bluffer (team demo buyer)",
+    "0xb3bf2386e4788f8801a17d5b42048dc569b49b0a": "Manipulator (team demo buyer)",
     "0xf0e2452537d210b828d68be9a1e2eea06f1b955b": "Outside test (posted by hand)",
     "0x18238b0ac0e59da84bf95c82d451bbcd81e5d822": "Test bidder (founder-funded)"
   },

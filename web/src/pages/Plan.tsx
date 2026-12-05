@@ -178,7 +178,7 @@ export default function Plan() {
             <Unlock text="A founder's sale, readable by anyone" />
             <p className="lede muted">
               {short(d.owner)} put {d.symbol} in a Bloxchain account and gave it one plan: {d.tranches} tranches, one every{" "}
-              {duration(d.interval)}, never below {price(d.minPriceWad)} {d.symbol}. An agent picks how each tranche sells. The account refuses anything else.
+              {duration(d.interval)}, never below the limit of {price(d.minPriceWad)} {d.symbol}, to the wei, after CCA rounding. An agent picks how each tranche sells. The account refuses anything else.
             </p>
           </div>
           <div className="stats">

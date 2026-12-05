@@ -22,6 +22,10 @@ const VERB: Record<string, string> = {
   EXECUTE_META_REQUEST_AND_APPROVE: "relay",
 };
 const fnName = (sig: string) => sig.split("(")[0];
+/** Which labelled transactions in deployments/base-sepolia.links.md are about governing the account (not selling):
+ *  its minting, roles, guard, the plan's adoption, plan changes, ownership and recovery requests, cancellations and
+ *  timelock refusals. */
+export const GOVERNANCE_TX = /governed account minted|role config|guard whitelist|adoption|adopted|plan change|broadcaster|ownership|recovery|cancel|timelock|BeforeReleaseTime|RestrictedOwner|RestrictedRecovery|NoPermission/i;
 /** A countdown that shows its seconds, so a live one visibly ticks. */
 function hms(sec: number) {
   const t = Math.max(0, Math.floor(sec)), p = (n: number) => String(n).padStart(2, "0");
@@ -68,6 +72,8 @@ export default function Governed({ d, g, now }: { d: PlanData; g: Governance; no
   };
   const roles = [...g.roles].sort((a, b) => (ORDER.indexOf(a.name) + 99) % 99 - (ORDER.indexOf(b.name) + 99) % 99);
   const live = d.source !== "recorded";
+  const x = explorer(d);
+  const record = (d.links ?? []).filter((t) => GOVERNANCE_TX.test(t.label));
   return (
     <section className="governed panel reveal" aria-labelledby="governed-h">
       <div className="gov-head">
@@ -123,6 +129,25 @@ export default function Governed({ d, g, now }: { d: PlanData; g: Governance; no
           </article>
         </div>
       </div>
+
+      {record.length > 0 && (
+        <article className="record">
+          <span className="label">Governance on the record · {record.length} transactions</span>
+          <ol>
+            {record.map((t) => {
+              const said = d.refused?.find((r) => r.tx.toLowerCase() === t.hash.toLowerCase())?.says;
+              return (
+                <li key={t.hash} className={t.kind}>
+                  <span className={`kind ${t.kind}`}>{t.kind === "refused" ? "refused" : t.kind === "allowed" ? "allowed" : "done"}</span>
+                  <span className="what">{t.label}{said && <code>{said}</code>}</span>
+                  {x ? <a className="addr" href={`${x}/tx/${t.hash}`} target="_blank" rel="noreferrer" title={t.hash}>{short(t.hash)}</a> : <span className="addr">{short(t.hash)}</span>}
+                </li>
+              );
+            })}
+          </ol>
+          <p className="muted small">Sent by the team on Base Sepolia, in order, from deployments/base-sepolia.links.md; refused ones reverted on-chain with the error shown.</p>
+        </article>
+      )}
 
       <p className="note muted">
         Read with @bloxchain/sdk {g.sdk} at block {g.block.toLocaleString("en-US")}, as the owner (the account answers its role views only to a member).{" "}

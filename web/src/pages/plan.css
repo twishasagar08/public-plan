@@ -133,3 +133,17 @@
 .refused + .note { margin-bottom: 80px; }
 @media (max-width: 900px) { .refused { grid-template-columns: 1fr; } }
 .stats .held-eth { display: block; margin-top: 4px; text-transform: none; }
+/* the governed account's own history, from deployments/base-sepolia.links.md */
+.record { margin-top: 18px; border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; background: rgba(255, 255, 255, 0.02); }
+.record ol { list-style: none; margin: 12px 0 10px; padding: 0; display: grid; gap: 0; counter-reset: rec; }
+.record li { display: grid; grid-template-columns: 74px 1fr auto; gap: 6px 14px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); font-size: 0.92rem; }
+.record li:first-child { border-top: 0; }
+.record .kind { font: 700 0.62rem var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); }
+.record .kind.refused { color: var(--red); }
+.record .kind.allowed { color: var(--mint); }
+.record .what code { display: block; margin-top: 3px; font: 500 0.8rem var(--mono); color: var(--red); overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .record li { grid-template-columns: 1fr auto; }
+  .record .what { grid-column: 1 / -1; grid-row: 2; }
+}
+.book .empty { margin: 0 0 12px; }

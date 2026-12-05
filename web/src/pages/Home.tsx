@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Go, Unlock, reduced } from "../components/motion";
-import { duration, eth, tokens } from "../lib/format";
+import { duration, eth, tokens, when } from "../lib/format";
 import { usePlan } from "../lib/usePlan";
 import RunSwitch from "../components/RunSwitch";
 import { vault, type Hud } from "../three/store";
@@ -58,7 +58,7 @@ export default function Home() {
 
       <section className="hero">
         <div className="sim-hud">
-          <span className="label">simulation</span>
+          <span className="label">illustration · not the live plan</span>
           <b>{hud.title}</b>
           <span>{hud.line}</span>
         </div>
@@ -76,7 +76,7 @@ export default function Home() {
         </div>
         {d && (
           <aside className="console" aria-label="The plan right now">
-            <span className={`chip ${d.source}`}><span className="dot" />{d.testnet ? (d.source === "live" ? "live · Base Sepolia testnet" : "saved read · Base Sepolia testnet") : d.source === "live" ? (d.fork ? "live on a fork" : "live on Base") : "recorded fork run"}</span>
+            <span className={`chip ${d.source}`}><span className="dot" />{d.testnet ? (d.source === "live" ? "live · Base Sepolia testnet" : `saved read, ${d.readAt ? when(d.readAt) : "time unknown"} · Base Sepolia testnet`) : d.source === "live" ? (d.fork ? "live on a fork" : "live on Base") : "recorded fork run"}</span>
             <div className="row"><span>Tranches sold</span><b>{d.sold}<small>/{d.tranches}</small></b></div>
             <div className="row"><span>ETH raised</span><b className="mint">{eth(raised, 4)}</b></div>
             <div className="row"><span>Next tranche</span><b className="brass">{d.sold >= d.tranches ? "done" : due > 0 ? duration(due) : "due"}</b></div>

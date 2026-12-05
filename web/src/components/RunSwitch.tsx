@@ -22,8 +22,9 @@ export default function RunSwitch({ d }: { d: PlanData | null }) {
 
 /** Where the numbers on the page come from, in one line. */
 export function source(d: PlanData) {
-  const host = d.rpc ? new URL(d.rpc).host : "";
-  if (d.source === "live" && d.testnet) return `Testnet, test token ${d.symbol}. Read just now from ${host}, block ${d.block.toLocaleString("en-US")}.`;
+  const hosts = (d.rpcs ?? (d.rpc ? [d.rpc] : [])).map((u) => new URL(u).host).join(", falling back to ");
+  if (d.source === "live" && d.testnet) return `Testnet, test token ${d.symbol}. Read just now from ${hosts}, block ${d.block.toLocaleString("en-US")}.`;
+  if (d.source === "snapshot" && d.loading) return `Saved read, ${d.readAt ? when(d.readAt) : "time unknown"}, block ${d.block.toLocaleString("en-US")}, shown while the live read of Base Sepolia loads. Testnet, test token ${d.symbol}.`;
   if (d.source === "live") return `${d.label}, block ${d.block.toLocaleString("en-US")}.`;
   if (d.source === "snapshot") return `The Base Sepolia RPC could not be read, so this is the last saved read: ${d.readAt ? when(d.readAt) : "time unknown"}, block ${d.block.toLocaleString("en-US")}. Testnet, test token ${d.symbol}.`;
   return `${d.label}. A fork never touched a public chain, so its transactions have no explorer pages.`;

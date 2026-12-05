@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const SITE = process.env.SITE_URL?.replace(/\/$/, "");
 if (!SITE) throw new Error("Set SITE_URL to the production domain, e.g. SITE_URL=https://example.vercel.app");
 const PAGES = [
-  ["/", "Public Plan · a founder's token sale on a public clock", "Public Plan puts an insider's token sale on a schedule anyone can read: an AI agent sells set tranches on Uniswap above a limit price, and a Bloxchain account refuses everything else."],
+  ["/", "Public Plan · a founder's token sale on a public clock", "Public Plan puts an insider's token sale on a schedule anyone can read: an AI agent sells set tranches on Uniswap held to an on-chain limit price, and a Bloxchain account refuses everything else."],
   ["/plan", "The plan · Public Plan", "Every tranche of the sale, sold by Uniswap swap or CCA auction, with the agent's own reason published on-chain, plus any proposed plan change counting down its public cooling-off."],
   ["/how", "How it works · Public Plan", "Try to break it: each off-plan move, from selling early to the founder draining the account, is put to the deployed contracts, and you see the refusal they give."],
   ["/proof", "Proof · Public Plan", "Nine contract tests against a fork of Base mainnet with the real Bloxchain factory, Uniswap routers and CCA factory, how to run them, and the raw data behind the Plan page."],
