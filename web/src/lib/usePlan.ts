@@ -28,7 +28,8 @@ function load(): Promise<PlanData> {
       const timeout = new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 15_000));
       const d = await Promise.race([live, timeout]);
       // the account panel is extra: if its reads fail, the plan still shows
-      d.governance = await readGovernance(client, d.account, d.owner).catch((e) => (console.warn("account read failed", e), undefined));
+      const slow = new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 10_000));
+      d.governance = await Promise.race([readGovernance(client, d.account, d.owner), slow]).catch((e) => (console.warn("account read failed", e), undefined));
       d.rpc = liveCfg.rpc;
       d.fork = liveCfg.fork;
       return extra(d);
