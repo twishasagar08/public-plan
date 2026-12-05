@@ -14,7 +14,7 @@ const data = await readPlanData(client, d.plan, d.deployBlock, process.env.LABEL
 data.source = "recorded";
 // what the deployed contracts answered to each off-plan move at this moment, for the How page to replay
 data.attempts = {};
-for (const w of ["early", "big", "elsewhere", "founderRelays", "founderSigns", "drain", "changeNow"] as Attempt[]) {
+for (const w of ["early", "big", "elsewhere", "talkedDown", "founderRelays", "founderSigns", "drain", "changeNow"] as Attempt[]) {
   const { refused, says } = await attempt(client, data, w);
   data.attempts[w] = { refused, says };
 }

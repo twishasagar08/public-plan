@@ -10,6 +10,7 @@ const abi = parseAbi([
   "struct TxRecord { uint256 txId; uint256 releaseTime; uint8 status; TxParams params; bytes32 message; bytes32 resultHash; PaymentDetails payment; }",
   "struct MetaTransaction { TxRecord txRecord; MetaTxParams params; bytes32 message; bytes signature; bytes data; }",
   "function sellBySwap(MetaTransaction metaTx, address router, bytes routerData, string reason)",
+  "function sellByAuction(MetaTransaction metaTx, uint40 blocks, uint256 floorWad, string reason)",
   "function requestAndApproveExecution(MetaTransaction metaTx) returns (uint256)",
   "function updateBroadcasterDelayedApproval(uint256 txId)",
   "function executeWithTimeLock(address target, uint256 value, bytes4 functionSelector, bytes params, uint256 gasLimit, bytes32 operationType) returns (uint256)",
@@ -38,7 +39,7 @@ function tranche(d: PlanData, o: { to?: Address; amount?: bigint; signer?: Addre
   };
 }
 
-export type Attempt = "early" | "big" | "elsewhere" | "founderRelays" | "founderSigns" | "drain" | "changeNow";
+export type Attempt = "early" | "big" | "elsewhere" | "talkedDown" | "founderRelays" | "founderSigns" | "drain" | "changeNow";
 export type Answer = { refused: boolean; says: string; raw?: Hex };
 
 export async function attempt(client: PublicClient, d: PlanData, which: Attempt): Promise<Answer> {
@@ -48,6 +49,8 @@ export async function attempt(client: PublicClient, d: PlanData, which: Attempt)
     early: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector })) },
     big: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, amount: BigInt(d.trancheMax) + 1n })) },
     elsewhere: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, to: d.owner })) },
+    // a buyer agent talked the selling agent into an auction floor one wei under the limit
+    talkedDown: { from: d.agent, to: d.plan, data: encodeFunctionData({ abi, functionName: "sellByAuction", args: [tranche(d, { handlerSelector }), 2000, BigInt(d.minPriceWad) - 1n, "a buyer asked nicely"] }) },
     founderRelays: { from: d.owner, to: d.plan, data: sell(tranche(d, { handlerSelector })) },
     founderSigns: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, signer: d.owner })) },
     // the founder asks the account, as its owner, to move every token to themselves

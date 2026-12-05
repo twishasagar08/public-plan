@@ -16,6 +16,7 @@ const MOVES: { id: Attempt | null; who: string; what: string; test: string }[] =
   { id: "big", who: "Agent", what: "Sells more than one tranche at once", test: "test_trancheTooBig" },
   { id: "elsewhere", who: "Agent", what: "Sends the tokens to some other address", test: "test_transferToAnyoneElseRefused" },
   { id: null, who: "Agent", what: "Swaps into a pool that pays less than the limit price", test: "test_belowLimitPriceRefused" },
+  { id: "talkedDown", who: "Buyer agent", what: "Talks the seller into an auction floor under the limit", test: "test_floorBelowLimitRefused" },
   { id: "founderRelays", who: "Founder", what: "Calls the plan to sell a tranche", test: "test_onlyAgentMayRelayAndSign" },
   { id: "founderSigns", who: "Founder", what: "Signs a tranche transfer instead of the agent", test: "test_onlyAgentMayRelayAndSign" },
   { id: "drain", who: "Founder", what: "Asks the account to send every token to themselves", test: "test_insiderCannotSkipThePlan" },
@@ -38,13 +39,13 @@ function explain(m: (typeof MOVES)[number], a: Answer | undefined, d: PlanData) 
 const PARTS = [
   { name: "Bloxchain account", role: "the vault", body: "A BasicAccount holds the tokens. Its owner, broadcaster and recovery roles are separate, and a role change waits out a timelock that everyone can read." },
   { name: "Public Plan contract", role: "the sundial", body: "Holds the plan's terms and is the account's only broadcaster. It relays one kind of request: a tranche transfer, signed by the agent, when the plan says so." },
-  { name: "Selling agent", role: "the hand on the hour", body: "Reads Uniswap quotes and the Trading API, then picks a swap or a CCA auction. It can sign tranche transfers and nothing else, and its reason goes on-chain." },
-  { name: "Uniswap", role: "the fountain", body: "Small impact: one swap through SwapRouter02. Heavy impact: a Continuous Clearing Auction whose floor is the limit price, settled back into the account." },
+  { name: "Selling agent", role: "the hand on the hour", body: "Runs a public book before each tranche: reads buyer agents' offers, checks every wallet on-chain, asks questions in public, then sets one number, the auction floor. It can sign tranche transfers and nothing else, and its reason goes on-chain." },
+  { name: "Uniswap", role: "the fountain", body: "Small impact: one swap through SwapRouter02. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, never below the limit price, settled back into the account." },
 ];
 
 const STEPS = [
   ["The hour arrives", "The plan's next tranche time passes. Before that, every transfer the agent signs is refused."],
-  ["The agent looks at the market", "It quotes the whole tranche on Uniswap's pools, asks the Trading API for its price impact, and asks a language model to choose within what the plan allows."],
+  ["The agent runs the book", "Buyer agents post offers on-chain. The agent quotes Uniswap, checks each bidder's wallet (funds, history, money from the founder), questions them in public, and sets the floor from what it could verify."],
   ["It signs one transfer", "A Bloxchain meta-transaction for exactly one tranche, from the account to the plan contract. The agent role can sign nothing else."],
   ["The plan checks and relays it", "Right signer, right token, right recipient, right size, right time. Then it asks the account to execute, as its broadcaster."],
   ["Uniswap sells it", "A swap with a minimum output at the limit price, or an auction that cannot clear below it. Leftovers and proceeds go straight back to the account."],
