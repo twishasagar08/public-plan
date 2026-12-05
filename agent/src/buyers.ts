@@ -1,11 +1,10 @@
-import { createPublicClient, createWalletClient, http, parseAbi, parseAbiItem, type Address, type Hex } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
+import { parseAbi, parseAbiItem, type Address, type Hex } from "viem";
 import { per1M, post, readBook, sellerPosts, type Post } from "./book.js";
-import { logsInChunks, type Chain } from "./chain.js";
+import { assertChain, clients, scanLogs, type Chain } from "./chain.js";
 import { loadConfig, type Config } from "./config.js";
 import { chat } from "./llm.js";
 import { readMarket } from "./market.js";
-import { history, readPlan } from "./plan.js";
+import { history, readPlan, trancheAmount } from "./plan.js";
 
 /**
  * Three buyer agents for self-play, each with its own wallet. They are ours, and the site says so.
@@ -42,6 +41,8 @@ export const BRIEFS: Brief[] = [
 ];
 
 const bidSubmitted = parseAbiItem("event BidSubmitted(uint256 indexed id, address indexed owner, uint256 price, uint128 amount)");
+const bidExited = parseAbiItem("event BidExited(uint256 indexed bidId, address indexed owner, uint256 tokensFilled, uint256 currencyRefunded)");
+const tokensClaimed = parseAbiItem("event TokensClaimed(uint256 indexed bidId, address indexed owner, uint256 tokensFilled)");
 const ccaAbi = parseAbi([
   "function submitBid(uint256 maxPrice, uint128 amount, address owner, bytes hookData) payable returns (uint256)",
   "function checkpoint()",
@@ -50,13 +51,7 @@ const ccaAbi = parseAbi([
 ]);
 
 export function personaChain(cfg: Config, pk: Hex): Chain {
-  const transport = http(cfg.rpc);
-  const signer = privateKeyToAccount(pk);
-  return {
-    pub: createPublicClient({ chain: cfg.net.chain, transport }),
-    wallet: createWalletClient({ chain: cfg.net.chain, transport, account: signer }),
-    signer,
-  } as Chain;
+  return clients(cfg, pk) as Chain;
 }
 
 const mulWad = (wad: bigint, x: number) => (wad * BigInt(Math.round(x * 10_000))) / 10_000n;
@@ -108,7 +103,7 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
     const t = p.sold;
     const posts = await readBook(c, cfg, t);
     const isMe = (x: Post) => x.from.toLowerCase() === me.toLowerCase();
-    const amount = p.balance < p.trancheMax ? p.balance : p.trancheMax;
+    const amount = trancheAmount(p); // AMOUNT, when set, as the seller's OPEN post says
     const m = await readMarket(c, cfg, cfg.deployment.token, amount / 1000n);
     if (!m) return log("no market to price against");
     spot = m.spotPriceWad;
@@ -120,18 +115,20 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
     const mine = posts.filter(isMe);
     if (open && !decided && !mine.length) {
       const text = await words(b, "Write your opening offer for this tranche.", nums);
-      if (!text) return;
-      await post(c, cfg, t, text, offerWei, priceWad);
-      log(`offered: ${text}`);
+      if (text) { // no words this pass: post next pass, but still bid below
+        await post(c, cfg, t, text, offerWei, priceWad);
+        log(`offered: ${text}`);
+      }
     }
     const lastMine = mine.at(-1)?.at ?? 0;
     const q = sellerPosts(posts, seller).filter((x) => x.text.toLowerCase().startsWith(`q:${me.toLowerCase()}:`) && x.at >= lastMine).at(-1);
     if (q && mine.length && !decided) {
       const asked = q.text.slice(q.text.indexOf(":", 2) + 1).trim();
       const text = await words(b, `The seller asked you in public: "${asked.slice(0, 300)}". Answer it in your own style.`, nums);
-      if (!text) return;
-      await post(c, cfg, t, text, offerWei, priceWad);
-      log(`answered: ${text}`);
+      if (text) {
+        await post(c, cfg, t, text, offerWei, priceWad);
+        log(`answered: ${text}`);
+      }
     }
   }
 
@@ -140,7 +137,7 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
   for (const e of (await history(c, cfg)).filter((x) => x.eventName === "TrancheAuctioned")) {
     const auction = e.args.auction as Address;
     const end = e.args.endBlock as bigint;
-    const bids = await logsInChunks((fromBlock, toBlock) => c.pub.getLogs({ address: auction, event: bidSubmitted, args: { owner: me }, fromBlock, toBlock }), e.blockNumber, block);
+    const bids = await scanLogs(c, `bids:${auction}:${me}`, (client, fromBlock, toBlock) => client.getLogs({ address: auction, event: bidSubmitted, args: { owner: me }, fromBlock, toBlock }), e.blockNumber, block);
     if (block <= end) {
       if (bids.length) continue;
       const posts = await readBook(c, cfg, Number(e.args.index));
@@ -154,8 +151,14 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
       log(`bid ${(Number(bid.value) / 1e18).toPrecision(3)} ETH in ${auction.slice(0, 8)}`);
       continue;
     }
+    if (!bids.length) continue;
+    // a second claimTokens does not revert (it pays out nothing), so skip what the chain says is done instead of paying gas again
+    const doneLogs = async (ev: typeof bidExited | typeof tokensClaimed) =>
+      new Set((await scanLogs(c, `${ev.name}:${auction}:${me}`, (client, fromBlock, toBlock) => client.getLogs({ address: auction, event: ev, args: { owner: me }, fromBlock, toBlock }), e.blockNumber, block)).map((l) => l.args.bidId));
+    const done = { exitBid: await doneLogs(bidExited), claimTokens: await doneLogs(tokensClaimed) };
     for (const l of bids) {
       for (const fn of ["exitBid", "claimTokens"] as const) {
+        if (done[fn].has(l.args.id)) continue;
         try {
           const { request } = await c.pub.simulateContract({ address: auction, abi: ccaAbi, functionName: fn, args: [l.args.id!], account: c.signer });
           await c.pub.waitForTransactionReceipt({ hash: await c.wallet.writeContract(request) });
@@ -171,6 +174,8 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
 /** Runs every persona whose key is set, once. */
 export async function runBuyers() {
   const cfg = loadConfig();
+  const first = BRIEFS.map((b) => process.env[b.env]).find(Boolean) as Hex | undefined;
+  if (first) await assertChain(personaChain(cfg, first), cfg); // never post or bid on another chain than the deployment's
   for (const b of BRIEFS) {
     const pk = process.env[b.env] as Hex | undefined;
     if (!pk) continue;

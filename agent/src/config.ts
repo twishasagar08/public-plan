@@ -34,7 +34,7 @@ export const NETWORKS: Record<number, Network> = {
     weth: "0x4200000000000000000000000000000000000006",
     swapRouter: "0x2626664c2603336E57B271c5C0b26F421741e481",
     quoterV2: "0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a",
-    blockSeconds: 2,
+    blockSeconds: 0.2, // measured on mainnet.base.org: 1000 blocks in 200 s, Dec 2026 (older blocks were 2 s apart)
     tradingApi: true,
     explorer: "https://basescan.org",
   },
@@ -69,6 +69,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   return {
     name,
     rpc: env.RPC_URL ?? "http://127.0.0.1:8545",
+    // where event logs are read; RPC_URL when unset. Base Sepolia: https://base-sepolia-rpc.publicnode.com (50,000-block spans)
+    logRpc: env.LOG_RPC_URL || undefined,
     agentPk: env.AGENT_PK as Hex, // only the seller needs it; connect() checks it
     deployment,
     net: networkFor(deployment.chainId),

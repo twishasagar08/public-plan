@@ -1,5 +1,5 @@
 import { parseAbiItem, type Address, type Hex } from "viem";
-import { logsInChunks, planAbi, type Chain } from "./chain.js";
+import { planAbi, scanLogs, type Chain } from "./chain.js";
 import type { Config } from "./config.js";
 
 /**
@@ -19,8 +19,10 @@ export const wadFrom1M = (x: number) => BigInt(Math.round(x * 1e6)) * 1_000_000n
 
 export async function readBook(c: Chain, cfg: Config, tranche: number): Promise<Post[]> {
   const latest = await c.pub.getBlockNumber();
-  const logs = await logsInChunks(
-    (fromBlock, toBlock) => c.pub.getLogs({ address: cfg.deployment.plan, event: posted, args: { tranche }, fromBlock, toBlock }),
+  const logs = await scanLogs(
+    c,
+    `book:${cfg.deployment.plan}:${tranche}`,
+    (client, fromBlock, toBlock) => client.getLogs({ address: cfg.deployment.plan, event: posted, args: { tranche }, fromBlock, toBlock }),
     BigInt(cfg.deployment.deployBlock),
     latest,
   );

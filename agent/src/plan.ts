@@ -6,13 +6,30 @@ import {
   MetaTransactionSigner,
   TxAction,
 } from "@bloxchain/sdk";
-import { encodeAbiParameters, keccak256, parseAbi, parseEventLogs, toHex, type Address, type Hex, type PublicClient } from "viem";
-import { logsInChunks, planAbi, type Chain } from "./chain.js";
+import { encodeAbiParameters, keccak256, parseEther, parseAbi, parseEventLogs, toHex, type Address, type Hex, type PublicClient } from "viem";
+import { planAbi, scanLogs, type Chain } from "./chain.js";
 import type { Config } from "./config.js";
 
 // our own operation type for "move the plan's token out of the account"; PlanSetup.sol grants the agent this and nothing else
 const ERC20_TRANSFER_OP = keccak256(toHex("ERC20_TRANSFER"));
 const erc20Abi = parseAbi(["function balanceOf(address) view returns (uint256)", "function symbol() view returns (string)"]);
+
+/** AMOUNT (whole tokens, optional): sell less than the plan's tranche size, e.g. little enough for a swap to pass the
+ * impact gate. The plan accepts any amount up to trancheMax; a smaller sale still uses up one of the plan's tranches. */
+export function amountCap(env: NodeJS.ProcessEnv = process.env) {
+  if (!env.AMOUNT) return 0n;
+  const a = parseEther(env.AMOUNT);
+  if (a <= 0n) throw new Error("AMOUNT must be a positive number of tokens");
+  return a;
+}
+
+/** What the next tranche sells: the plan's tranche size, or less when the account holds less or AMOUNT asks for less.
+ * AMOUNT_TRANCHE (1-based, optional) limits AMOUNT to that one tranche, so a running agent sells the others in full. */
+export function trancheAmount(p: { balance: bigint; trancheMax: bigint; sold: number }, cap = amountCap(), only = Number(process.env.AMOUNT_TRANCHE || 0)) {
+  let a = p.balance < p.trancheMax ? p.balance : p.trancheMax;
+  if (cap > 0n && cap < a && (!only || p.sold + 1 === only)) a = cap;
+  return a;
+}
 
 export async function readPlan(c: Chain, cfg: Config) {
   const { plan, account, token } = cfg.deployment;
@@ -88,7 +105,7 @@ export async function sellByAuction(c: Chain, cfg: Config, amount: bigint, block
 /** Every sale the plan has made, with the agent's published reason, oldest first. */
 export async function history(c: Chain, cfg: Config) {
   const latest = await c.pub.getBlockNumber();
-  const logs = await logsInChunks((fromBlock, toBlock) => c.pub.getLogs({ address: cfg.deployment.plan, fromBlock, toBlock }), BigInt(cfg.deployment.deployBlock), latest);
+  const logs = await scanLogs(c, `history:${cfg.deployment.plan}`, (client, fromBlock, toBlock) => client.getLogs({ address: cfg.deployment.plan, fromBlock, toBlock }), BigInt(cfg.deployment.deployBlock), latest);
   return parseEventLogs({ abi: planAbi, logs }) as unknown as { eventName: string; args: Record<string, unknown>; transactionHash: Hex; blockNumber: bigint }[];
 }
 

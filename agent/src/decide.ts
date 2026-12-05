@@ -1,3 +1,4 @@
+import { NETWORKS } from "./config.js";
 import { chat } from "./llm.js";
 
 /** What the agent knows when the next tranche is due. Prices are wei of ETH per 1e18 token units. */
@@ -15,7 +16,7 @@ export type Facts = {
 export type Venue = "swap" | "auction" | "wait";
 export type Decision = { venue: Venue; blocks: number; reason: string; by: "model" | "rules"; reply?: string };
 
-/** Auction lengths in blocks (2 s each on Base, 0.2 s on Base Sepolia). Each divides 1e7, as the CCA release schedule requires. */
+/** Auction lengths in blocks (0.2 s each on Base and Base Sepolia, so 100 to 500 s). Each divides 1e7, as the CCA release schedule requires. */
 export const AUCTION_BLOCKS = [500, 1000, 1250, 2000, 2500] as const;
 
 /** What the plan allows right now. The contract enforces the limit price too; this only avoids wasted gas. */
@@ -30,9 +31,12 @@ export function allowedVenues(f: Facts, maxSwapImpactBps: number): Venue[] {
 /** The fallback when no model answers, and the reference the model is checked against. */
 /** The chain the plan runs on, as the model and the public reason name it. */
 export type NetInfo = { name: string; blockSeconds: number };
-const BASE_NET: NetInfo = { name: "Base", blockSeconds: 2 };
+const BASE_NET: NetInfo = { name: NETWORKS[8453].name, blockSeconds: NETWORKS[8453].blockSeconds };
 
-/** "about 42 minutes" for 1250 blocks of 2 s; seconds when it is under two minutes. */
+/** "500 blocks (about 100 seconds), 1000 blocks (about 3 minutes), ..." so the model reads each length as time, not only blocks. */
+export const lengthsAsTime = (blockSeconds: number) => AUCTION_BLOCKS.map((b) => `${b} blocks (${auctionTime(b, blockSeconds)})`).join(", ");
+
+/** "about 4 minutes" for 1250 blocks of 0.2 s; seconds when it is under two minutes. */
 export function auctionTime(blocks: number, blockSeconds: number) {
   const s = blocks * blockSeconds;
   return s < 120 ? `about ${Math.round(s)} seconds` : `about ${Math.round(s / 60)} minutes`;
@@ -88,7 +92,7 @@ export async function decide(f: Facts, maxSwapImpactBps: number, net: NetInfo = 
       (f.apiImpactBps === undefined ? "." : ` (Uniswap Trading API says ${(f.apiImpactBps / 100).toFixed(2)}%).`),
     `The plan tolerates ${(maxSwapImpactBps / 100).toFixed(2)}% impact for a swap.`,
     `Options allowed now: ${allowed.join(", ")}. "swap" sells at once; "auction" runs a Uniswap CCA auction whose floor is the limit price,`,
-    `for ${AUCTION_BLOCKS.join(", ")} blocks (${net.blockSeconds} s each); "wait" skips this tick.`,
+    `for one of ${lengthsAsTime(net.blockSeconds)} (a block every ${net.blockSeconds} s on ${net.name}); "wait" skips this tick.`,
     `Reply with JSON only: {"venue": ..., "blocks": number (0 unless auction), "reason": one or two plain present-tense sentences for token holders on the public page, saying why this venue fits now, e.g. "Selling by swap because ..."; do not claim the sale already happened}.`,
   ].join("\n");
   try {

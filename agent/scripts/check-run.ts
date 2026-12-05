@@ -1,15 +1,19 @@
 // Checks a negotiated tranche against what the bookrunner promises, from the chain alone:
 // questions were asked and answered in public, the sale beat the limit,
 // and the floor the agent's reason names is the floor that executed.
-// Run: npx tsx --env-file=.env.forklive scripts/check-run.ts <tranche>
+// <tranche> is 0-based (tranche 3 is 2). Read-only: no key is needed.
+// Fork:         npx tsx --env-file=.env.forklive scripts/check-run.ts <tranche>
+// Base Sepolia: DEPLOY_NAME=base-sepolia RPC_URL=https://sepolia.base.org LOG_RPC_URL=https://base-sepolia-rpc.publicnode.com \
+//                 npx tsx scripts/check-run.ts <tranche>     (or put those three in agent/.env.base-sepolia and use --env-file)
 import { formatEther } from "viem";
-import { connect } from "../src/chain.js";
+import { assertChain, readClients, type Chain } from "../src/chain.js";
 import { loadConfig } from "../src/config.js";
 import { buyerPosts, per1M, readBook, sellerPosts } from "../src/book.js";
 import { history, readPlan } from "../src/plan.js";
 
 const cfg = loadConfig();
-const c = connect(cfg);
+const c = readClients(cfg) as unknown as Chain;
+await assertChain(c, cfg);
 const t = Number(process.argv[2] ?? 0);
 const p = await readPlan(c, cfg);
 const posts = await readBook(c, cfg, t);

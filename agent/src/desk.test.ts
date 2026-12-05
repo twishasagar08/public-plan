@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseActions, scrub, validateFinal, whatIf } from "./desk.js";
+import { credibleMax, parseActions, scrub, validateFinal, whatIf } from "./desk.js";
 import type { Venue } from "./decide.js";
 import { BRIEFS, bidFor, offerNumbers } from "./buyers.js";
 import { per1M, wadFrom1M } from "./book.js";
@@ -46,6 +46,24 @@ test("an auction that could sell below the swap is refused when a swap is allowe
 test("in strict mode a floor above the credible buyer goes back to the model instead of being clamped", () => {
   const r = validateFinal({ venue: "auction", blocks: 2000, floorPer1M: 0.36 }, { ...ctx, allowed: ["auction"], strict: true });
   assert.ok(!r.ok && r.why.includes("highest useful floor"));
+});
+
+test("a funded wallet that posts a high price cannot push the floor more than 15% over the market", () => {
+  // the bluffer's wallet holds what it offers and says it pays 2x the market; the model labels it credible
+  const market = { ...ctx, allowed: ["auction", "wait"] as Venue[], credibleMaxWad: wadFrom1M(0.8), spotWad: wadFrom1M(0.4), swapNetWad: wadFrom1M(0.38) };
+  const r = validateFinal({ venue: "auction", blocks: 2000, floorPer1M: 0.78 }, market);
+  assert.ok(r.ok && r.clamped && r.floorWad === (wadFrom1M(0.4) * 115n) / 100n); // 1.15x spot, not 0.78
+  const s = validateFinal({ venue: "auction", blocks: 2000, floorPer1M: 0.78 }, { ...market, strict: true });
+  assert.ok(!s.ok && s.why.includes("15% over the market") && s.why.includes("highest useful floor")); // the model gets one chance to fix it
+  // the swap's net price counts as the market when it is the higher of the two
+  const net = validateFinal({ venue: "auction", blocks: 2000, floorPer1M: 0.78 }, { ...market, swapNetWad: wadFrom1M(0.5) });
+  assert.ok(net.ok && net.floorWad === (wadFrom1M(0.5) * 115n) / 100n);
+  // under the market cap the credible buyer's cap still rules
+  const low = validateFinal({ venue: "auction", blocks: 2000, floorPer1M: 0.43 }, { ...market, credibleMaxWad: wadFrom1M(0.42) });
+  assert.ok(low.ok && low.floorWad === (wadFrom1M(0.42) * 100n) / 102n);
+  // with no credible buyer the floor still stays at the limit
+  const none = validateFinal({ venue: "auction", blocks: 2000, floorPer1M: 0.38 }, { ...market, credibleMaxWad: 0n });
+  assert.ok(none.ok && none.floorWad === limit);
 });
 
 const spot = wadFrom1M(0.37);
@@ -102,4 +120,21 @@ test("parseActions reads every action, whether one object, an array or several i
   assert.deepEqual(r.map((a) => a.action), ["ask", "final"]);
   assert.equal((r[1].bidders as unknown[]).length, 1);
   assert.deepEqual(parseActions("no json here"), []);
+});
+
+test("a credible label raises the floor cap only when the wallet holds what it offered and the founder did not fund it", () => {
+  const seller = "0x000000000000000000000000000000000000dEaD" as const;
+  const fund = "0x1111111111111111111111111111111111111111" as const, bluff = "0x2222222222222222222222222222222222222222" as const;
+  const post = (from: `0x${string}`, max: number) => ({ from, amount: 10n ** 15n, priceWad: wadFrom1M(max), text: "", block: 1n, at: 1, tx: "0x" as const });
+  const posts = [post(fund, 0.0905), post(bluff, 0.181)];
+  const facts = (addr: `0x${string}`, coverage: number, fundedByFounder: string[] = []) => ({ addr, eth: 1, weth: 0, nonce: 1, isContract: false, offersEth: 0.001, maxPricePer1M: 0, coverage, fundedByFounder });
+  const both = [{ addr: fund, label: "credible" }, { addr: bluff, label: "credible" }];
+  // the Base Sepolia tranche 4 case: the bluffer's wallet covered 0.921x its offer, yet the model called it credible
+  const thin = new Map([[fund, facts(fund, 38.8)], [bluff, facts(bluff, 0.921)]]);
+  assert.equal(credibleMax(posts, seller, both, thin), wadFrom1M(0.0905));
+  const full = new Map([[fund, facts(fund, 38.8)], [bluff, facts(bluff, 1.2)]]);
+  assert.equal(credibleMax(posts, seller, both, full), wadFrom1M(0.181));
+  const founder = new Map([[fund, facts(fund, 38.8)], [bluff, facts(bluff, 1.2, ["WETH 0.003 from the founder"])]]);
+  assert.equal(credibleMax(posts, seller, both, founder), wadFrom1M(0.0905));
+  assert.equal(credibleMax(posts, seller, [{ addr: fund, label: "discounted" }], full), 0n);
 });

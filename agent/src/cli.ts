@@ -5,11 +5,12 @@ import { loadConfig, ROOT } from "./config.js";
 import { decide } from "./decide.js";
 import { llmIdentity } from "./llm.js";
 import { readMarket } from "./market.js";
-import { history, readPlan, sellByAuction, sellBySwap, settleEnded } from "./plan.js";
+import { amountCap, history, readPlan, sellByAuction, sellBySwap, settleEnded, trancheAmount } from "./plan.js";
 import { buyerPosts, per1M, post, readBook, sellerPosts } from "./book.js";
 import { runDesk, saveTranscript, type DeskOutcome } from "./desk.js";
 
 const cfg = loadConfig();
+amountCap(); // a bad AMOUNT stops the agent before it signs anything
 const c = connect(cfg);
 await assertChain(c, cfg); // the RPC must serve the deployment's chain before anything is read or signed
 const tokens = (v: bigint) => Number(formatEther(v)).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -34,7 +35,7 @@ const llm = process.env.SELLER_PROVIDER ? { provider: process.env.SELLER_PROVIDE
 const requireModel = process.env.REQUIRE_MODEL === "1";
 let dryRun = false; // set by the `dry` command
 // the operator knobs in force, written next to every decision so a reader sees what the agent was given
-const knobs = () => Object.fromEntries(["BOOK_SECONDS", "REPLY_SECONDS", "MAX_SWAP_IMPACT_BPS", "SLIPPAGE_BPS", "REQUIRE_MODEL", "LLM_CACHE"]
+const knobs = () => Object.fromEntries(["BOOK_SECONDS", "REPLY_SECONDS", "MAX_SWAP_IMPACT_BPS", "SLIPPAGE_BPS", "REQUIRE_MODEL", "LLM_CACHE", "AMOUNT", "AMOUNT_TRANCHE", "LOG_RPC_URL", "LLM_PROVIDER", "SELLER_PROVIDER"]
   .filter((k) => process.env[k] !== undefined).map((k) => [k, process.env[k]]));
 
 /** Appends one executed (or refused) decision to deployments/<name>.agent.json: what the model said, what went on chain. */
@@ -53,7 +54,7 @@ const per = (wad: bigint) => per1M(wad).toPrecision(3);
 const num = (x: number) => (x >= 10 ? x.toFixed(0) : x.toPrecision(2));
 
 async function openBook(tranche: number, p: Awaited<ReturnType<typeof readPlan>>) {
-  const amount = p.balance < p.trancheMax ? p.balance : p.trancheMax;
+  const amount = trancheAmount(p);
   const due = p.nextAt > p.now ? `in ${Math.round(Number(p.nextAt - p.now) / 60)} min` : "now";
   await post(c, cfg, tranche,
     `OPEN: tranche ${tranche + 1} of ${p.tranches}, up to ${tokens(amount)} ${p.symbol}, due ${due}. Limit ${per(p.minPriceWad)} ETH per 1M. ` +
@@ -78,7 +79,7 @@ async function tick() {
   const open = mine.find((x) => x.text.startsWith("OPEN:"))!;
   const buyers = buyerPosts(posts, cfg.deployment.agent);
   const due = p.now >= p.nextAt;
-  const amount = p.balance < p.trancheMax ? p.balance : p.trancheMax;
+  const amount = trancheAmount(p);
   if (amount === 0n) return console.log("account holds no tokens");
   const desk = { tranche: t, tranches: p.tranches, amount, minPriceWad: p.minPriceWad, posts, llm };
 
@@ -91,7 +92,7 @@ async function tick() {
   if (!round1Done) {
     if (Number(p.now) < open.at + BOOK_SECONDS) return console.log(`book open for tranche ${t + 1}: ${buyers.length} posts so far`);
     const out = await runDesk(c, cfg, { ...desk, round: 1 });
-    saveTranscript(cfg.name, t, 1, { at: new Date().toISOString(), llm: llm ?? { provider: process.env.LLM_PROVIDER ?? "groq" }, out });
+    saveTranscript(cfg.name, t, 1, { at: new Date().toISOString(), llm: llmIdentity(llm), out });
     if (out.kind === "asks") {
       for (const q of out.asks) await post(c, cfg, t, `Q:${q.to}: ${q.text}`);
       return console.log(`round 1: asked ${out.asks.length} question(s)`);
@@ -105,7 +106,7 @@ async function tick() {
   if (lastQ && Number(p.now) < lastQ + REPLY_SECONDS) return console.log("waiting for answers");
   posts = await readBook(c, cfg, t);
   const out = await runDesk(c, cfg, { ...desk, posts, round: 2 });
-  saveTranscript(cfg.name, t, 2, { at: new Date().toISOString(), llm: llm ?? { provider: process.env.LLM_PROVIDER ?? "groq" }, out });
+  saveTranscript(cfg.name, t, 2, { at: new Date().toISOString(), llm: llmIdentity(llm), out });
   if (out.kind !== "final") return console.log("round 2 did not decide; will try again next tick");
   await execute(out, amount, t, p);
 }
@@ -185,7 +186,7 @@ async function watch() {
 async function dry() {
   const p = await readPlan(c, cfg);
   if (p.sold >= p.tranches) return console.log("plan finished");
-  const amount = p.balance < p.trancheMax ? p.balance : p.trancheMax;
+  const amount = trancheAmount(p);
   dryRun = true;
   await sellWithoutBook(p, amount);
 }
