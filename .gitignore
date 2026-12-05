@@ -11,3 +11,5 @@ deployments/fork.json
 agent/.cache/
 deployments/forklive.json
 deployments/forkchange.json
+deployments/rehearse.json
+web/public/data/books/rehearse-*
