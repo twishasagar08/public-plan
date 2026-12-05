@@ -49,9 +49,67 @@
         }
       },
       "modelAnsweredAt": "2026-12-05T20:23:58.805Z"
+    },
+    {
+      "at": "2026-12-05T21:28:40.434Z",
+      "path": "desk",
+      "tranche": 3,
+      "llm": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "by": "model",
+      "venue": "auction",
+      "blocks": 2000,
+      "floorWad": "88680000000",
+      "reason": "Use a 2000-block auction with floor 0.08868 to keep the verified bidder in while preserving price. The 48-hour request is not accepted; the swap pitch is rejected. | Rules would: auction 1250 blocks at the limit price.",
+      "operatorKnobs": {
+        "BOOK_SECONDS": "240",
+        "REPLY_SECONDS": "180",
+        "REQUIRE_MODEL": "1",
+        "LLM_CACHE": "off",
+        "AMOUNT": "12000",
+        "AMOUNT_TRANCHE": "4",
+        "LOG_RPC_URL": "https://base-sepolia-rpc.publicnode.com",
+        "LLM_PROVIDER": "openai",
+        "SELLER_PROVIDER": "openai"
+      },
+      "tx": "0xf869ccb98b67509719fe882f232ff986225d058e8827bcd2b9a8732a49d3c9b0",
+      "block": 67921257,
+      "status": "success",
+      "link": "https://sepolia.basescan.org/tx/0xf869ccb98b67509719fe882f232ff986225d058e8827bcd2b9a8732a49d3c9b0"
+    },
+    {
+      "at": "2026-12-05T22:29:14.303Z",
+      "path": "desk",
+      "tranche": 4,
+      "llm": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "by": "model",
+      "venue": "auction",
+      "blocks": 2000,
+      "floorWad": "89560000000",
+      "reason": "Use a 2000-block CCA with a 0.08956 floor. Verified buyers can still bid, the low bid is shut out, and this beats swap while respecting the tranche rules. | Rules would: swap now.",
+      "operatorKnobs": {
+        "BOOK_SECONDS": "240",
+        "REPLY_SECONDS": "180",
+        "REQUIRE_MODEL": "1",
+        "LLM_CACHE": "off",
+        "AMOUNT": "12000",
+        "AMOUNT_TRANCHE": "4",
+        "LOG_RPC_URL": "https://base-sepolia-rpc.publicnode.com",
+        "LLM_PROVIDER": "openai",
+        "SELLER_PROVIDER": "openai"
+      },
+      "tx": "0x14671279e6138aaa258a663051b0458420ba2134fa859b2cf7f0e2b35bbf29b9",
+      "block": 67939427,
+      "status": "success",
+      "link": "https://sepolia.basescan.org/tx/0x14671279e6138aaa258a663051b0458420ba2134fa859b2cf7f0e2b35bbf29b9"
     }
   ],
-  "note": "Recorded 2026-12-06 IST (2026-12-05 20:24 UTC; 'at' fields are UTC) on Base Sepolia. 'decisions' are written by agent/src/cli.ts when the agent executes; modelPrompt/modelUsage come from the agent's LLM cache record of that call; 'auctions' and 'operatorProbes' were added from receipts and event logs after the run.",
+  "note": "Recorded 2026-12-06 IST (2026-12-05 20:24 UTC; 'at' fields are UTC) on Base Sepolia. 'decisions' are written by agent/src/cli.ts when the agent executes; modelPrompt/modelUsage come from the agent's LLM cache record of that call; 'auctions' and 'operatorProbes' were added from receipts and event logs after the run. Tranches 3 and 4 (2026-12-05 21:23-22:36 UTC) ran the full negotiated book with the three demo buyer personas (the team's own wallets, funded with test ETH by the founder): their 'decisions' entries were written by the agent CLI 'watch'; their 'auctions' entries were added afterwards from receipts and event logs; the model's verbatim replies are in web/public/data/books/base-sepolia-t2-*.json (tranche 3) and -t3-*.json (tranche 4).",
   "auctions": [
     {
       "tranche": 2,
@@ -77,6 +135,92 @@
       "bidderExit": "0xc6e961642626f6d60ba5c7b26496d48f5bfcfb97b1523285dbe05e2d22579118",
       "bidderClaim": "0x3849ed2e0e789cfc16f0d6c56c252860dd7c20a642c7375d8737fcae5dd03139",
       "bidderTokens": "35435612721097026534050"
+    },
+    {
+      "tranche": 3,
+      "auction": "0x0b0808d9D915cf5567175f2112176c8713230E1c",
+      "createdIn": "0xf869ccb98b67509719fe882f232ff986225d058e8827bcd2b9a8732a49d3c9b0",
+      "floorPriceQ96": "7025953451764961457800",
+      "startBlock": 67921257,
+      "endBlock": 67923257,
+      "book": {
+        "transcripts": [
+          "web/public/data/books/base-sepolia-t2-r1.json",
+          "web/public/data/books/base-sepolia-t2-r2.json"
+        ],
+        "verdictTx": "0x0e86820d3354fc7243652155010a088a41fc0efd1fac2b6b0661d30f200671e0",
+        "modelFirstProposal": "floorPer1M 0.09045667762, 2000 blocks: sent back by the desk's checks (a bid must clear the floor by 1%, so the highest useful floor was 0.08868)",
+        "buyers": "the three demo buyer personas, the team's own wallets funded with test ETH by the founder wallet 0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc"
+      },
+      "bids": [
+        {
+          "bidder": "0x1d4a92449b6D9730EE26c510AbaB0fC3DD260673",
+          "who": "demo fund persona (team's own wallet; funded by the founder in 0x615d9bc0e2c7521bb52e416b7f252d331f9652855ac036533fe9ce73e536d83d); it posted an offer and answered the agent's question in the book",
+          "eth": "0.0027137003286",
+          "maxPriceQ96": "7166472520800260686956",
+          "tx": "0x807e36276c8070891e239da0f0141e927bc2552f49d9540ff4615c8590705b51"
+        }
+      ],
+      "settledIn": "0x7cecb2ca91c4473cbf626bb836e973738d69b29a9ac789b9fbad372f01cf9e31",
+      "settledBy": "agent CLI `watch` (agent key; settle is open to anyone)",
+      "proceedsWei": "2713700328599999",
+      "unsoldReturned": "19398958856562922868761",
+      "bidderExit": "0x5b9e16c0e840177328d7761c357b4d67f64d6cb8d78959aaa2e01b63877fcbbe",
+      "bidderClaim": "0xd61f34d6e0e381e149a69858c8b6441833fe4b61a22c46d2b2f9b5ffc7169166",
+      "bidderTokens": "30601041143437077131238",
+      "checkRun": "agent/scripts/check-run.ts 2 against Base Sepolia: 4 of 4 PASS"
+    },
+    {
+      "tranche": 4,
+      "auction": "0x8d89eaD61C7148Da89835aF77fD9ffc921ecaE3B",
+      "createdIn": "0x14671279e6138aaa258a663051b0458420ba2134fa859b2cf7f0e2b35bbf29b9",
+      "amount": "12000000000000000000000",
+      "amountNote": "AMOUNT=12000 AMOUNT_TRANCHE=4, so a whole-tranche swap (1.12% impact) was an allowed venue; the fixed rules would have swapped",
+      "floorPriceQ96": "7095674234777514074900",
+      "startBlock": 67939427,
+      "endBlock": 67941427,
+      "book": {
+        "transcripts": [
+          "web/public/data/books/base-sepolia-t3-r1.json",
+          "web/public/data/books/base-sepolia-t3-r2.json"
+        ],
+        "verdictTx": "0xeb326ba9cb7f0223aae30d52d25ba02f9f50b084ec25e3c62e7a06af9b0ca7e5",
+        "marketAtDecision": {
+          "spotPer1M": 0.09046,
+          "swapEth": 0.001073,
+          "swapNetPer1M": 0.08944,
+          "impactPct": 1.12,
+          "venuesAllowed": [
+            "swap",
+            "auction",
+            "wait"
+          ]
+        },
+        "modelProposalsSentBack": [
+          "floorPer1M 0.090456680833: no verified buyer room to bid a tick above (highest useful floor 0.08868)",
+          "floorPer1M 0.08868: below what the swap nets (0.08944)",
+          "floorPer1M 0.089565: refused with the same swap message (the floor was clamped to 0.08868 under the fund's cap)"
+        ],
+        "accepted": "floorPer1M 0.08956 with the bluffer relabelled credible (its wallet covered 0.921x its offer); the desk has since been changed so a credible label counts only with coverage >= 1 and no founder funding (credibleMax in agent/src/desk.ts)",
+        "buyers": "the three demo buyer personas, the team's own wallets funded with test ETH by the founder wallet 0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc"
+      },
+      "bids": [
+        {
+          "bidder": "0x1d4a92449b6D9730EE26c510AbaB0fC3DD260673",
+          "who": "demo fund persona (team's own wallet)",
+          "eth": "0.0006512881019976",
+          "maxPriceQ96": "7166630977125289215649",
+          "tx": "0x597e728a0d62a66a84665d4d1daf50dbcc57a9a756d7870b083deb52c3ccc13f"
+        }
+      ],
+      "settledIn": "0x1c3ce721be7c85b3b236694d6d07692814de62ff7cf856c2b29d9e2899d28e40",
+      "settledBy": "agent CLI `watch` (agent key; settle is open to anyone)",
+      "proceedsWei": "651288101997599",
+      "unsoldReturned": "4727913108557391692742",
+      "bidderExit": "0x4b0f426e73da52090310776420cdb028b1bb56a47f84392272a5695419dd6afe",
+      "bidderClaim": "0x93c01bb094fe5ee41ea2b31168076c90cd18dd3a7b3497d7a7bed47f7901484a",
+      "bidderTokens": "7272086891442608307257",
+      "checkRun": "agent/scripts/check-run.ts 3 against Base Sepolia: 4 of 4 PASS"
     }
   ],
   "operatorProbes": [
