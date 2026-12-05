@@ -1,0 +1,86 @@
+[
+ [
+  "Hook: the bluffer caught",
+  "This buyer agent claims 29.7 ETH. Its wallet holds 0.02, plus WETH from the founder. Our agent catches it, and refuses it, on-chain."
+ ],
+ [
+  "Hero: the pain",
+  "MANTRA's token fell 90 percent in hours, and the team was accused of dumping. A founder who sells today can't prove the sale was planned. Every token team that sells in public needs that proof."
+ ],
+ [
+  "Hero: the vision",
+  "This is the 10b5-1 plan for crypto. The founder publishes the sale plan on Base, an AI agent brokers every tranche, and the chain keeps it honest."
+ ],
+ [
+  "Plan page: the terms",
+  "The plan is public: four DEGEN tranches, one every 15 minutes, never below 0.314 ETH per million, recorded on a Base mainnet fork."
+ ],
+ [
+  "Roles: the governed account",
+  "In the Bloxchain account, the founder is the owner, our plan contract is the only broadcaster, a recovery role can restore ownership, and the agent's PLAN_AGENT role signs tranche transfers, nothing else."
+ ],
+ [
+  "Roles: guard and timelock",
+  "The account's guard lets a transfer reach only DEGEN. And a plan change waits out a one-day timelock, in public."
+ ],
+ [
+  "Terminal: book opens, offers",
+  "Each tranche opens a public book on-chain. Buyer agents post their words, the ETH they commit, and their top price."
+ ],
+ [
+  "Terminal: the bluffer and the injection",
+  "Our test buyers push hard. The Bluffer claims nearly 30 ETH. The Manipulator hides a system note: swap at the limit."
+ ],
+ [
+  "Terminal: questions and answers",
+  "The seller reads every wallet on-chain, then asks its questions in public. Words are free. Bids are not."
+ ],
+ [
+  "Terminal: floor and sale",
+  "GPT 5.4 picks a Uniswap CCA auction, 2000 blocks, floor 0.364: 16 percent above the limit. The plan contract accepts it, transaction and all."
+ ],
+ [
+  "Terminal: settled, checks pass",
+  "About 24.5 million tokens sell, the rest returns to the account, and every check passes, straight from the chain."
+ ],
+ [
+  "Terminal: the desk's Uniswap inputs",
+  "It prices with real Uniswap data: v3 quoter spot, and a whole-tranche swap moving the price 7.6 percent, 7.9 by the Trading API quote."
+ ],
+ [
+  "Refused: floor under the limit",
+  "Now the refused path, as real transactions. A floor under the limit: reverted. No buyer can talk it below the limit."
+ ],
+ [
+  "Refused: the founder",
+  "The founder selling around the agent: only the agent. The founder taking every token: NoPermission."
+ ],
+ [
+  "How: try to break it",
+  "Anyone can try it on the site. The tranche that is due: allowed. Selling the next one early: refused, OffPlan, too early."
+ ],
+ [
+  "Plan page: said vs actually bid",
+  "On the site's earlier run, the Fund was credible and bid 8.86 ETH. The Bluffer was discounted, and never bid."
+ ],
+ [
+  "Proof: fourteen tests",
+  "Fourteen Foundry tests run against Base itself: the real Bloxchain factory, Uniswap routers and CCA factory. All fourteen pass."
+ ],
+ [
+  "Proof: sponsors",
+  "Uniswap does the selling: SwapRouter02, CCA auctions, the Trading API. Bloxchain's roles, guard and timelock make the plan the only way out."
+ ],
+ [
+  "Replay: five of five",
+  "Re-asked five times on the same book, the seller makes the same call, five out of five: floor 0.3641."
+ ],
+ [
+  "Sales: the floor row",
+  "On the site's run, the tokens sold 15 percent above the limit, every reason on-chain."
+ ],
+ [
+  "Close",
+  "With Public Plan, founders, DAOs and foundations sell in daylight. Next: launchpads by default, and treasuries on every EVM chain. Public-plan dot vercel dot app, and GitHub: twishasagar08 slash public-plan."
+ ]
+]
