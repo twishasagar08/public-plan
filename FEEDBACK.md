@@ -26,4 +26,30 @@ Notes from building Public Plan on Base. They cover what worked and where we los
 
 **Where we lost time**
 - **Which route an owner may use for which operation.** Our first "founder drains the account" test reverted with `NotSupported()` rather than a permission error, because we had picked a route the account doesn't offer for that call. `executeWithTimeLock` gave the expected `NoPermission`. A table of operation types against the routes that accept them (direct, timelocked, meta-transaction) and the roles allowed on each would make this quick.
-- **Building meta-transactions by hand.** The agent signs `MetaTransaction` structs off-chain with viem. A small TypeScript helper that builds and signs one for a given operation type would cut most of that code.
+- **We first built meta-transactions by hand.** Before moving to the SDK, the agent signed `MetaTransaction` structs with a hand-copied tuple string and selector, and the Solidity side kept a mirror of the EngineBlox structs. The packages now cover both (below).
+
+### Moving to the published packages (@bloxchain/contracts 2.0.0, @bloxchain/sdk 2.0.2)
+
+We replaced our own interface file and meta-transaction code with the npm packages. Notes from that move:
+
+**What was smooth**
+- **The real types dropped straight in.** `EngineBlox.MetaTransaction`, `IGuardController.requestAndApproveExecution.selector`, `EngineBlox.ERC20_TRANSFER_SELECTOR` and the `RuntimeRBACDefinitions` / `GuardControllerDefinitions` constants replaced our hand-written mirror, including a 200-character tuple string we had used to compute selectors. PublicPlan's ABI and method ids came out identical, and it needs no library linking, because it only uses types and constants. All 14 Base-fork tests passed without changes.
+- **The SDK signs exactly what we signed.** `GuardController.createMetaTxParams` → `MetaTransactionBuilder.createTxParams` → `MetaTransactionSigner.createSignedMetaTransactionForNew` returned the same meta-transaction at the same fork block as our old code, byte for byte and signature included.
+- **The same addresses on every chain, and they hold across fork resets.** BasicFactory `0xd0b7…8da8` comes from `official-deployed-addresses.json`, and `getOfficialBasicMint` + `BasicFactory.isClone` let the site show "minted by the official factory" without a hard-coded address. On a fresh Base fork, the same keys give the same account and plan addresses every time, which let us replay a recorded run's setup exactly.
+- **`readAs` fixed role-gated reads.** Without it, a wallet-less client gets `NoPermission(0x0000000000000000000000000000000000000000)` from `getSupportedRoles`. With the owner as `readAs`, the site reads the whole role map, the guard whitelist and the pending operations with no wallet.
+
+**What was confusing, or cost time**
+- **`pragma solidity 0.8.35`, exact.** Importing a single type forces the consumer's whole build onto 0.8.35 (we were on 0.8.30). Foundry 1.2.3 then failed to install it: `Checksum mismatch for version 0.8.35: expected: 822b74ff…cd90, actual: 6e432580…9159`. The solc list carries both `0.8.35-pre.1` and `0.8.35` under version `0.8.35`, and that forge version checks the download against the prerelease hash. We checked the binary's sha256 against the release entry and installed it by hand. A floating `^0.8.x` pragma on the interfaces and `EngineBlox` would spare integrators this.
+- **"Foundry: no remapping needed" was not our experience.** The imports are `@bloxchain/contracts/...` and `@openzeppelin/...`, so we added `node_modules` to `libs` plus three remappings (Bloxchain, OZ, OZ upgradeable).
+- **The interfaces leave gaps.** `IBaseStateMachine` has no `owner()`, `getBroadcasters()` or `getRecovery()`. `IGuardController` has no `guardConfigBatchRequestAndApprove` or `getFunctionWhitelistTargets`, and there is no factory interface. We used the `BasicAccount` and `BasicFactory` contracts themselves as types. That works, but it compiles the full account into our build (about 11 s with via-IR).
+- **`getRole` types and values disagree (SDK 2.0.2).** It is typed `Promise<{ roleName, roleHashReturn, maxWallets, walletCount, isProtected }>` but returns viem's positional tuple (`['OWNER_ROLE', '0xb195…', 1n, 1n, true]`), so `role.roleName` is `undefined`. We destructure the tuple.
+- **Two `createMetaTxParams` with different units.** The instance method passes a *duration* to the on-chain view. The static `MetaTransactionBuilder.createMetaTxParams` takes an *absolute* deadline and defaults the nonce to 0. Same name and parameter order, so it is easy to pick the wrong one; the JSDoc does warn about it.
+- **Role views are gated, but an `eth_call` can claim any `from`.** For a product whose whole point is that holders can read the rules, a plain public read of roles, permissions and pending operations would be clearer than reading "as the owner".
+- **SDK gaps we filled ourselves.** There is no one-call "sign a `requestAndApproveExecution` for this target and call". Decoding a pending operation's `executionParams` (for example the new broadcaster of a `BROADCASTER_UPDATE`) is left to us. Naming a permission's selector takes one `getFunctionSchema` call per selector. The Solidity side has no typed encoders for role-config action data (`CREATE_ROLE` is `abi.encode(string, uint256)`), although the SDK has `encodeCreateRole`.
+- **Bundle size.** In a Vite build, the SDK chunk that reads the account is 390 kB minified (35 kB gzipped), mostly ABI JSON. We load it only when the site reads a live plan.
+- **README links.** The SDK README on npm links to `../../docs/...`, a path in the GitHub repo that does not resolve from the npm page.
+
+**Gas (Base fork, our receipts)**
+- `cloneBlox`: **16,130,597 gas**, sent with the catalog's 16,777,216 (2^24) limit. That is 96% of the EIP-7825 per-transaction cap, so the mint only fits as a direct EOA call (as the catalog notes say). A wrapper contract or a multisig adds overhead, and it no longer fits.
+- Owner-signed role config batch (create PLAN_AGENT, add the agent, three permissions): 2,217,767 gas. Guard whitelist batch: 610,623. Broadcaster change request: 439,665.
+- One tranche transfer relayed through the plan is part of a swap sale of about 0.63M gas in total (`test_agentSellsTrancheBySwap`).

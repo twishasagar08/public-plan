@@ -68,7 +68,7 @@ The limit price is checked on the way out too. After a swap, the plan measures t
 Fourteen fork tests run against **Base mainnet itself**: the real Bloxchain factory, the real Uniswap routers and CCA factory, and real DEGEN:
 
 ```
-cd contracts
+cd contracts && npm install              # @bloxchain/contracts and its OpenZeppelin deps; solc 0.8.35
 BASE_RPC=https://base-rpc.publicnode.com forge test
 cd ../agent && npm install && npm test   # 17 tests: the agent's checks and the buyer briefs
 ```
@@ -84,6 +84,60 @@ cd ../agent && npm install && npm test   # 17 tests: the agent's checks and the 
 
 The **How it works** page has a "try to break it" panel. Each move runs as an `eth_call` against the deployed contracts and shows the contract's own refusal, word for word.
 
+## Bloxchain: packages, the governed account, and what it refuses
+
+### Packages (exact versions, latest published)
+
+| Package | Version | Where it is used |
+|---|---|---|
+| `@bloxchain/contracts` | 2.0.0 | `contracts/package.json:5`, remapped in `contracts/foundry.toml:6`. `PublicPlan.sol:4-5` takes `EngineBlox.MetaTransaction` and checks `IGuardController.requestAndApproveExecution.selector` (`:181`) and `EngineBlox.ERC20_TRANSFER_SELECTOR` (`:185`), then relays through `IGuardController` (`:202`). `script/PlanSetup.sol:5-12` configures the account with `BasicAccount`, `IRuntimeRBAC` / `IGuardController` action types and the `RuntimeRBACDefinitions` / `GuardControllerDefinitions` constants. `script/Deploy.s.sol:7-8,34` mints through `BasicFactory`; `script/ProposeChange.s.sol:6,37` files a change through `ISecureOwnable`; `test/PublicPlan.fork.t.sol:6-8`. The site reads the official address catalog from it (`web/src/lib/governance.ts:4,57`). |
+| `@bloxchain/sdk` | 2.0.2 | The agent builds and signs each tranche transfer with it: `agent/src/plan.ts:40-60` (`GuardController.createMetaTxParams`, `MetaTransactionBuilder.createTxParams`, `MetaTransactionSigner.createSignedMetaTransactionForNew`). The site and the snapshot script read the account with it: `web/src/lib/governance.ts:55-110` (roles, wallets, permissions, guard whitelist, pending operations, `BasicFactory.isClone`), called from `web/src/lib/usePlan.ts:31` and `agent/src/snapshot.ts:25,39`. |
+
+These replace a hand-written `IBloxAccount.sol` mirror and hand-rolled meta-transaction encoding. `PublicPlan`'s ABI is unchanged, and the SDK path signs the same bytes as the old code. The package pins `pragma solidity 0.8.35`, so the contracts build with solc 0.8.35.
+
+**Official deployment.** Base (chain 8453), CreateX catalog `createx-v1.1.0`, BasicFactory `0xd0b7fb73518a6f02a06213c909ecb9f410c48da8` → BasicAccount, engine 1.1.0. The Plan page checks that the account was minted by that factory.
+
+### The governed account's role map
+
+| Role | Held by | May do |
+|---|---|---|
+| `OWNER_ROLE` | the founder | Propose a new plan (`updateBroadcasterRequest`). The change waits out the timelock (1 day on the fork; `COOLING_OFF_SEC` sets it at deploy) in public, and cannot be fast-tracked, because the fast path needs the broadcaster, which is the plan. |
+| `BROADCASTER_ROLE` | the `PublicPlan` contract, and nobody else | Relay (`EXECUTE_META_REQUEST_AND_APPROVE`) signed `transfer` requests. The plan relays only a tranche transfer to itself. |
+| `PLAN_AGENT` (custom role, 1 wallet) | the selling agent's key | Sign (`SIGN_META_REQUEST_AND_APPROVE`) `transfer` and `requestAndApproveExecution` → `transfer` only. Nothing else. |
+| `RECOVERY_ROLE` | a separate recovery key | Recovery of ownership only; no token permission. |
+| Guard whitelist | | `transfer(address,uint256)` may reach the plan's token only. |
+
+The Plan page's **Governed account** panel reads all of this live from the account with the SDK: every role's wallets, what `PLAN_AGENT` and the broadcaster may sign or relay, the guard whitelist, and any pending timelocked operation with a countdown to its release.
+
+### Allowed vs refused, on-chain
+
+**Allowed:** the agent signs a transfer of at most one tranche to the plan, on schedule, and the plan sells it on Uniswap above the limit price (`sellBySwap`, `PublicPlan.sol:91`; `sellByAuction`, `:120`). Fork tests: `test_agentSellsTrancheBySwap`, `test_agentSellsTrancheByAuction`.
+
+**Refused**, and where:
+
+| Move | Refused by | Contract check | "Try to break it" call | Fork test |
+|---|---|---|---|---|
+| Sell before the next tranche time | plan | `PublicPlan.sol:197` `OffPlan("too early")` | `early` (`web/src/lib/simulate.ts:49`) | `test_secondTrancheTooEarly` |
+| Sell more than one tranche | plan | `:195` `OffPlan("tranche too big")` | `big` (`:50`) | `test_trancheTooBig` |
+| Send the tokens anywhere but the plan | plan | `:194` `OffPlan("tranche must come to the plan")` | `elsewhere` (`:51`) | `test_transferToAnyoneElseRefused` |
+| Floor below the limit price (a buyer talked the agent down) | plan | `:126` `OffPlan("floor below limit")` | `talkedDown` (`:53`) | `test_floorBelowLimitRefused` |
+| Swap that nets less than the limit price | plan | `:113` `OffPlan("below limit price")` | | `test_belowLimitPriceRefused` |
+| The founder calls the plan | plan | `:83` `OffPlan("only the agent")` | `founderRelays` (`:54`) | `test_onlyAgentMayRelayAndSign` |
+| A transfer signed by anyone but the agent | plan | `:183` `OffPlan("not signed by the agent")` | `founderSigns` (`:55`) | `test_onlyAgentMayRelayAndSign` |
+| Any request other than a token transfer | plan | `:180-186` `OffPlan("only tranche transfers")` | | `test_planChangeWaitsForCoolingOff` |
+| The founder moves tokens through the account directly | account | `NoPermission(founder)`: only the broadcaster (the plan) may relay | `drain` (`:57`) | `test_insiderCannotSkipThePlan` |
+| The founder swaps in a new plan at once | account | `BeforeReleaseTime(release, now)`: the timelock | `changeNow` (`:59`) | `test_planChangeWaitsForCoolingOff` |
+
+### Mainnet links (Base)
+
+- Governed account: TODO-MAINNET (basescan address link)
+- Plan contract (the only broadcaster): TODO-MAINNET
+- `cloneBlox` (account minted by the official BasicFactory): TODO-MAINNET (tx link)
+- Role config batch (PLAN_AGENT created and scoped) and guard whitelist batch: TODO-MAINNET, TODO-MAINNET
+- Plan adopted as the only broadcaster: TODO-MAINNET
+- Allowed: a tranche sold through the plan: TODO-MAINNET
+- Refused on-chain: an off-plan move reverted by the plan or the account: TODO-MAINNET
+
 ## Run it
 
 ```
@@ -98,6 +152,7 @@ npm run buyers              # the three demo buyer agents, once (FUND_PK, BLUFFE
 
 # the recorded demo, end to end on a local Base fork (anvil on :8545)
 agent/scripts/fork/setup.sh        # fresh fork, plan on the current contracts, buyers funded
+                                   # FORK_RPC / FORK_NAME pick another anvil and deployment name (both scripts)
 agent/scripts/fork/tranche.sh 0    # one negotiated tranche, then checks it from the chain
 npx tsx scripts/replay-desk.ts 0 5 # re-ask the seller's final decision 5 times, to see how stable it is
 
