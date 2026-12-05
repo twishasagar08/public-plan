@@ -2,7 +2,7 @@
 
 **A founder's token sale on a public clock.** The founder writes the plan once: how many tranches, how far apart and the lowest price. The tokens then sit in a Bloxchain account whose only broadcaster is that plan. Before each tranche, buyer agents post offers in a public on-chain book. The selling agent checks every bidder's wallet, questions them in public, labels each one, and commits one bounded choice: a Uniswap CCA auction and its floor, or a Uniswap swap. It publishes its reason on-chain. The contracts refuse every move off the plan: an early or oversized tranche, tokens sent anywhere but the sale, a floor under the limit price, and the founder reaching past the plan. Changing the plan is possible, but it waits out a public cooling-off first.
 
-**Site:** https://public-plan.vercel.app
+**Site:** https://public-plan.vercel.app. It reads the live plan on the **Base Sepolia testnet** (chain 84532, test token PPTEST) in the browser: state from `https://sepolia.base.org`, event logs (each sale with the agent's reason, auctions, bids, plan changes) from a public Base Sepolia endpoint that allows wide `eth_getLogs` ranges, because `sepolia.base.org` allows only 200 blocks per query. New tranches appear from the plan's events, and the page reads the chain again every two minutes. If the RPC cannot be read, it shows the last saved read (`web/public/data/base-sepolia-snapshot.json`, refreshed by `web/scripts/testnet-data.ts` at build time) with its time. The recorded Base mainnet fork run (5 Dec 2026) is the second view on every page ("Recorded · Base fork", or `?run=fork`).
 
 Built by Twisha V Sagar for ETHGlobal Agentic Markets, on Base, for the Uniswap and Bloxchain tracks.
 
@@ -227,7 +227,7 @@ cd web && npm install && npm run dev
 
 ## Real life
 
-- **Where it is used.** The founder sets the plan up once from a laptop. Holders read it anywhere: the plan page works on a phone with no wallet and no sign-up, and reads a live plan straight from the chain (until one is configured, the site shows the recorded fork run).
+- **Where it is used.** The founder sets the plan up once from a laptop. Holders read it anywhere: the plan page works on a phone with no wallet and no sign-up, and reads the live plan straight from the chain (today the Base Sepolia testnet deployment, with the recorded fork run as a second view).
 - **Partial adoption.** Holders don't need to opt in, because only the seller adopts a plan. A founder who doesn't adopt one stands out next to founders who do. "Is there a public plan?" becomes a question holders and exchanges can ask.
 - **Who uses it, and who pays.** The daily users are holders and analysts checking what was sold and why. The payers are the sellers: founders, foundations and DAO treasuries. Proposed model: a small fee on each tranche's proceeds, below what treasury managers and 10b5-1 brokers charge.
 - **What this does that the platforms alone can't.** Uniswap can sell and Bloxchain can time-lock, but only together, with the plan contract as the sole broadcaster, do they let an insider publicly pre-commit to a sale schedule that the insider cannot quietly break.
@@ -244,6 +244,6 @@ cd web && npm install && npm run dev
 ```
 contracts/   PublicPlan.sol, deploy/adopt/propose scripts, Base fork tests (Foundry)
 agent/       the selling agent (book, desk, Uniswap quotes, Trading API, Bloxchain meta-tx signing) and the demo buyers
-web/         the site (Vite, React, three.js); reads a live plan when one is configured, else the recorded fork run
+web/         the site (Vite, React, three.js); reads the live Base Sepolia plan, else its last saved read; the recorded fork run is a second view
 deployments/ addresses per network
 ```

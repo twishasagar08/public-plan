@@ -101,9 +101,9 @@ one per 24 hours):
 - **The token is a test token.** The pool's only liquidity is the founder's own, so the sale shows the contracts at
   work, not a market.
 - **The sale is signed by a script, not the agent.** `SellTranche.s.sol` signs the agent's meta-transaction with
-  `PlanSetup._signedTransfer`, as the fork tests do. The agent CLI (`agent/src/chain.ts`, `agent/src/config.ts`) and the
-  site's "try to break it" calls (`web/src/lib/simulate.ts`) are wired to Base mainnet, so they do not run against this
-  deployment as they stand.
+  `PlanSetup._signedTransfer`, as the fork tests do. The agent CLI (`agent/src/chain.ts`, `agent/src/config.ts`) is
+  wired to Base mainnet, so it does not run against this deployment as it stands. The site's "try to break it" calls
+  (`web/src/lib/simulate.ts`) now run against this deployment on Base Sepolia (`web/src/pages/How.tsx:114`).
 - **No book and no auction on testnet.** There is no book, no buyer agents and no auction here: one tranche is sold by
   swap.
 - **The plan change stays pending.** The proposed change waits out its 1-day timelock. The founder can approve it with
