@@ -14,7 +14,7 @@ function Addr({ d, id, name }: { d: PlanData; id: string; name?: string }) {
 const PURPOSE: Record<string, string> = {
   OWNER_ROLE: "The founder. May propose a new plan, which then waits out the timelock in public.",
   BROADCASTER_ROLE: "The only address that may submit the account's signed requests. Here it is the plan contract itself.",
-  RECOVERY_ROLE: "A separate key kept for recovering ownership. It holds no permission on token transfers.",
+  RECOVERY_ROLE: "The key that can recover ownership if the owner key is lost. It holds no permission on token transfers.",
   PLAN_AGENT: "The selling agent. A role made for this plan: it may sign one kind of request and nothing else.",
 };
 const ORDER = ["OWNER_ROLE", "BROADCASTER_ROLE", "PLAN_AGENT", "RECOVERY_ROLE"];
