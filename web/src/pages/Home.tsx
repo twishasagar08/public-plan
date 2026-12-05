@@ -11,8 +11,8 @@ const Vault = lazy(() => scene);
 
 const CHAPTERS = [
   ["The plan is locked in", "The founder sets the sale once: how many tranches, how far apart, and the lowest price. The tokens sit in a Bloxchain account whose only key holder is that plan."],
-  ["On its hour, one bolt opens", "An AI agent reads Uniswap, picks a swap or a CCA auction for that tranche, and publishes its reason on-chain. The ETH flows straight back into the account."],
-  ["Everything else sparks off the steel", "Too early, too big, sent elsewhere, below the limit price, signed by another key: refused. The founder cannot skip the plan either."],
+  ["On its hour, one bolt opens", "Buyer agents bid for the tranche in a public book. The selling agent checks each wallet, calls out bluffs, sets the CCA auction floor and publishes why. The ETH flows straight back into the account."],
+  ["Everything else sparks off the steel", "Too early, too big, sent elsewhere, a floor talked under the limit price, signed by another key: refused. The founder cannot skip the plan either."],
   ["Changes wait in the open", "A new plan can be proposed at any time, but the account's time lock holds it for the cooling-off. Holders see it coming a full day before it can act."],
 ];
 
@@ -62,10 +62,11 @@ export default function Home() {
           <span>{hud.line}</span>
         </div>
         <div className="hero-copy">
-          <Unlock text="Sell on schedule. Nothing else." />
+          <Unlock text="AI agents negotiate the founder's sale. The chain keeps them honest." />
           <p>
-            Public Plan locks an insider's tokens in a Bloxchain account that only one plan can open. An AI agent sells each
-            tranche on Uniswap when its hour comes and says why on-chain. Every other move is refused.
+            Public Plan locks an insider's tokens in a Bloxchain account that only one plan can open. Before each tranche, buyer
+            agents post offers on-chain; the selling agent checks their wallets, questions them in public and sets the Uniswap
+            auction floor. Every move off the plan is refused.
           </p>
           <div className="ctas">
             <Go to="/plan" className="btn">Watch the plan <span className="arrow">→</span></Go>

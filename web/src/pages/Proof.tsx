@@ -7,20 +7,25 @@ import { usePlan } from "../lib/usePlan";
 import "./proof.css";
 
 const REPO = "https://github.com/twishasagar08/public-plan";
-// from `forge test` against a fork of Base mainnet, 4 Dec 2026
+// from `forge test` against a fork of Base mainnet, 5 Dec 2026
 const TESTS: [string, string, number][] = [
-  ["test_agentSellsTrancheBySwap", "the agent sells a due tranche with one Uniswap swap", 635753],
-  ["test_agentSellsTrancheByAuction", "a tranche goes to a Uniswap CCA auction; bids clear; settle returns ETH and unsold tokens", 5005310],
-  ["test_secondTrancheTooEarly", "a second tranche before its hour is refused", 676178],
+  ["test_agentSellsTrancheBySwap", "the agent sells a due tranche with one Uniswap swap", 635805],
+  ["test_agentSellsTrancheByAuction", "a tranche goes to a Uniswap CCA auction; bids clear; settle returns ETH and unsold tokens", 5005515],
+  ["test_agentRaisedFloorRejectsLowBid", "the agent's raised floor shuts out a low bid; higher bids clear at that floor and unsold tokens return", 5379469],
+  ["test_floorBelowLimitRefused", "an auction floor below the limit price is refused, however it was argued for", 70652],
+  ["test_hugeFloorRefused", "a floor too large for the auction's price format is refused", 70639],
+  ["test_bidAtExactFloor", "a CCA bid exactly at the floor is refused, so the agent keeps the floor a tick under its best buyer", 4592383],
+  ["test_anyoneCanPost", "any address can post to a tranche's public book", 21531],
+  ["test_secondTrancheTooEarly", "a second tranche before its hour is refused", 676318],
   ["test_trancheTooBig", "more than one tranche at once is refused", 73270],
-  ["test_transferToAnyoneElseRefused", "a transfer to any address but the plan is refused", 73222],
-  ["test_belowLimitPriceRefused", "a swap paying below the limit price is refused", 3006402],
-  ["test_onlyAgentMayRelayAndSign", "the founder can neither relay nor sign a tranche", 122122],
-  ["test_insiderCannotSkipThePlan", "the founder and the agent cannot move tokens out directly", 130045],
-  ["test_planChangeWaitsForCoolingOff", "a new plan waits out the cooling-off, and only then takes over", 2516693],
+  ["test_transferToAnyoneElseRefused", "a transfer to any address but the plan is refused", 73244],
+  ["test_belowLimitPriceRefused", "a swap paying below the limit price is refused", 3092106],
+  ["test_onlyAgentMayRelayAndSign", "the founder can neither relay nor sign a tranche", 122144],
+  ["test_insiderCannotSkipThePlan", "the founder and the agent cannot move tokens out directly", 130067],
+  ["test_planChangeWaitsForCoolingOff", "a new plan waits out the cooling-off, and only then takes over", 2602341],
 ];
 const SPONSORS = [
-  ["Uniswap", "Every tranche is sold on Uniswap: SwapRouter02 for one swap, or a Continuous Clearing Auction from the CCA factory with its floor at the plan's limit price. The agent also asks the Uniswap Trading API for price impact."],
+  ["Uniswap", "Every tranche is sold on Uniswap: SwapRouter02 for one swap, or a Continuous Clearing Auction from the CCA factory with a floor the agent sets from the public book, never below the plan's limit price. The agent also asks the Uniswap Trading API for price impact."],
   ["Bloxchain", "The tokens sit in a Bloxchain BasicAccount. Role-based access gives the agent one permission, the plan contract is the only broadcaster, and the account's timelock is the public cooling-off for any change."],
 ];
 
