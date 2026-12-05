@@ -102,16 +102,17 @@ What differs from the recorded runs:
 
 Links, from `deployments/base-sepolia.links.md` after the run:
 
-<!-- TODO-TESTNET-RUN: fill these from deployments/base-sepolia.links.md after the real run, then delete this comment. -->
-- Governed account (Bloxchain BasicAccount): TODO-TESTNET-RUN
-- Plan contract (the account's only broadcaster): TODO-TESTNET-RUN
-- `cloneBlox` (account minted by the official BasicFactory): TODO-TESTNET-RUN
-- Role config batch (PLAN_AGENT created and scoped) and guard whitelist batch: TODO-TESTNET-RUN
-- Plan adopted as the only broadcaster: TODO-TESTNET-RUN
-- Allowed: one tranche sold through the plan by `sellBySwap`, WETH paid to the account: TODO-TESTNET-RUN
-- Refused on-chain: the founder moving the account's tokens to their own wallet (`NoPermission`): TODO-TESTNET-RUN
-- Plan change requested, waiting out the cooling-off: TODO-TESTNET-RUN
-- Refused on-chain: the founder approving that change before the timelock ends (`BeforeReleaseTime`): TODO-TESTNET-RUN
+Every link below is from the real run on 6 Dec 2026 (full list in [`deployments/base-sepolia.links.md`](deployments/base-sepolia.links.md)).
+
+- Governed account (Bloxchain BasicAccount): [`0x7F53…3a7F`](https://sepolia.basescan.org/address/0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F)
+- Plan contract (the account's only broadcaster): [`0x045C…872C`](https://sepolia.basescan.org/address/0x045CA6c5CC4ECE682E315D11BC7A926ee509872C); test token [`0xBaBa…93dd`](https://sepolia.basescan.org/address/0xBaBaa17F0e798F6C2b005558A77909eb831493dd); Uniswap v3 pool (0.3%) [`0x0f52…Ef7E`](https://sepolia.basescan.org/address/0x0f52f5D2eD503d54275098DC319e049b6192Ef7E); agent key [`0x4a9b…2fD4`](https://sepolia.basescan.org/address/0x4a9b1E16f794b581527BB8D2E4974560D3e12fD4); separate recovery key [`0x31d8…B06c`](https://sepolia.basescan.org/address/0x31d857DF29e1396E4748F02A013eB0b2c442B06c)
+- `cloneBlox` (account minted by the official BasicFactory): [tx](https://sepolia.basescan.org/tx/0x520d56bccf68269f10f0654abcbb9e319bcbd415a5375204392da9ee0df59f1a)
+- Role config batch (PLAN_AGENT created and scoped) [tx](https://sepolia.basescan.org/tx/0xf8ea5506fd2b2863d614a20fc6a3a374905a2ab7ae932240224f90316bbd25fc) and guard whitelist batch [tx](https://sepolia.basescan.org/tx/0xf3b47ed92f7001ac8f8898cbd8820478c31120c22a9b7f5703de1d30c9e01898)
+- Plan adopted as the only broadcaster: request [tx](https://sepolia.basescan.org/tx/0xe566c7ec815c49ddbe639a0621bbc531663762b1dfbd7038a02ba91adbf19d72), adopted [tx](https://sepolia.basescan.org/tx/0x367503566ce8c38bf316cfc37c7db1860690ec2ed9572501d53914c710a66b06)
+- Allowed: one tranche sold through the plan by `sellBySwap`, WETH paid to the account: [tx](https://sepolia.basescan.org/tx/0x406987241ce55e62ee4e2d444bdd9efe4260e33fed34f2b5922956ae93fe9bc1)
+- Refused on-chain: the founder moving the account's tokens to their own wallet (`NoPermission`): [tx](https://sepolia.basescan.org/tx/0xb761089ed09fdcc622ba4071d760f9742477fc35df1a881692a3432d8e4340f4)
+- Plan change requested, waiting out the cooling-off (request txId 5, new plan [`0x5CCb…b8EC`](https://sepolia.basescan.org/address/0x5CCbbA6b6132522549E661A467e31Aa2F23Fb8EC)): [tx](https://sepolia.basescan.org/tx/0xf68d97ef033342d0606c8639f1f9bb660fcd872f22546b8c605a1b132f40d669)
+- Refused on-chain: the founder approving that change before the timelock ends (`BeforeReleaseTime`): [tx](https://sepolia.basescan.org/tx/0x43c80865af8bab784a8e1cb9560b47307b9f065d573b778ec73d4b7f280119d4)
 
 ## Uniswap: where the integration lives
 

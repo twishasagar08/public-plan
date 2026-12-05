@@ -64,11 +64,11 @@ founder-funding check misses plain ETH sends; the Uniswap Trading API's price im
 - Live demo: https://public-plan.vercel.app
 - Code: https://github.com/twishasagar08/public-plan
 - Feedback (Uniswap and Bloxchain): https://github.com/twishasagar08/public-plan/blob/main/FEEDBACK.md
-- Testnet deployment, Base Sepolia (explorer and tx links): see the README's "Deployment (Base Sepolia)" section. TODO-TESTNET-RUN: paste the account and plan Basescan links here too, from `deployments/base-sepolia.links.md`.
+- Testnet deployment, Base Sepolia (explorer and tx links): governed account https://sepolia.basescan.org/address/0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F, plan https://sepolia.basescan.org/address/0x045CA6c5CC4ECE682E315D11BC7A926ee509872C; every transaction is in the README's "Deployment (Base Sepolia)" section and `deployments/base-sepolia.links.md`.
 
 **Owner checklist before submitting (not done yet):**
 - [ ] Submit the Uniswap Developer Feedback Form, with the link to FEEDBACK.md above.
 - [ ] Submit the Bloxchain Builder Feedback Form, with the repo URL and the link to FEEDBACK.md.
 - [ ] Once both are sent, add this line to the submission write-up: "Uniswap Developer Feedback Form and Bloxchain Builder Feedback Form completed."
-- [ ] Run `scripts/testnet/deploy.sh` on Base Sepolia, then fill every TODO-TESTNET-RUN line in the README's Deployment section and above from `deployments/base-sepolia.links.md`, and commit `deployments/base-sepolia.*`.
+- [x] Ran `scripts/testnet/deploy.sh` on Base Sepolia (6 Dec 2026); links filled in from `deployments/base-sepolia.links.md`.
 - [ ] Record the 2–4 minute demo video showing an allowed and a refused action on-chain, and link it here.
