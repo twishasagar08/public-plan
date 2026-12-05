@@ -5,11 +5,12 @@ Notes from building Public Plan on Base. They cover what worked and where we los
 ## Uniswap
 
 **What worked**
-- SwapRouter02 is the simplest route for a contract that holds the tokens: one ERC20 approval, then `exactInputSingle` with `amountOutMinimum` set from the plan's limit price. The plan contract checks the ETH that came back afterwards as well, so a bad route cannot sell below the limit.
+- SwapRouter02 is the simplest route for a contract that holds the tokens: one ERC20 approval, then `exactInputSingle` with `recipient` set to the account and `amountOutMinimum` set from the plan's limit price. The router then refuses a fill under that minimum (`Too little received`), and the plan contract also checks the WETH the account received afterwards, so a bad pool cannot sell below the limit.
 - The Continuous Clearing Auction fit the "heavy impact" case well. The floor is the one number our agent commits after reading the public book, and the plan contract keeps it at or above the limit price. After the auction ends, one `settle` call on our side collects the ETH raised and the unsold tokens and sends both back to the account.
-- The Trading API `/v1/quote` gave the agent a second price-impact opinion with one POST.
+- The Trading API `/v1/quote` gave the agent a second price-impact figure with one POST. We only show it to the model next to our QuoterV2 figure; the checks in code use QuoterV2.
 
 **Where we lost time**
+- **Relaying router calldata from a contract is unsafe, and nothing warns about it.** Our first `sellBySwap` took router calldata from the agent (so it could come from the Trading API) and checked only that the account's ETH and WETH went up by the limit price. A reviewer showed on a fork that SwapRouter02's `multicall` with `pull` and `sweepToken` lets that calldata send part or all of the tranche to any wallet while the balance check still passes. We now build `exactInputSingle` in the contract and dropped the Universal Router path. A short note in the SwapRouter02 and Universal Router docs ("a contract that forwards caller-supplied calldata hands the caller `sweepToken` / `pull`; build the call yourself") would save the next team this mistake. It also means the Trading API's `/v1/swap` calldata can't be used safely from a contract that holds someone else's tokens; a documented way to get just the route (pool path and fee tiers) and encode the call on-chain would help.
 - **Trading API `priceImpact` units.** The response gives `priceImpact` as a percent (for example `0.42`), not in basis points or as a fraction. We had to confirm it against our own on-chain quote. One line in the reference would save a debugging round.
 - **CCA release schedule.** The supply schedule is in milli-basis-points that must total `1e7`, so a linear release over N blocks only works when N divides `1e7`. We hard-coded the auction lengths (500, 1000, 1250, 2000, 2500 blocks). A factory helper that builds a linear schedule for any length, or a clear error naming the rule, would help.
 - **A bid exactly at the floor is refused.** A bid must clear the floor by at least one tick. We set the tick spacing to 1% of the floor (the floor rounded up to the 100-tick grid), so the agent keeps its floor a tick under the best verified buyer's maximum, or that buyer cannot bid at all. `test_bidAtExactFloor` shows it. A note in the docs ("maxPrice must be strictly above the floor") would have saved a run.
@@ -21,11 +22,12 @@ Notes from building Public Plan on Base. They cover what worked and where we los
 
 **What worked**
 - Splitting **owner, broadcaster and recovery** into separate roles is what made this project possible. A contract can hold the broadcaster role. Every meta-transaction then has to pass through it, so the plan contract becomes the account's only way out.
-- The **timelock on role changes** doubled as a legal cooling-off. To change a plan you replace the broadcaster, which the account allows only after the timelock. We wrote no timelock code of our own.
+- The **timelock on role changes** doubled as the plan's public cooling-off. To change a plan you replace the broadcaster, which the account allows only after the timelock (`BasicAccount` accepts 1 to 90 days). We wrote no timelock code of our own.
 - Custom errors such as `NoPermission(address)` and `BeforeReleaseTime(uint256,uint256)` let the site show precise refusals to users: who was refused, and when the release time is.
 
 **Where we lost time**
 - **Which route an owner may use for which operation.** Our first "founder drains the account" test reverted with `NotSupported()` rather than a permission error, because we had picked a route the account doesn't offer for that call. `executeWithTimeLock` gave the expected `NoPermission`. A table of operation types against the routes that accept them (direct, timelocked, meta-transaction) and the roles allowed on each would make this quick.
+- **How proceeds get out was not obvious.** With the plan as the only broadcaster and the owner holding no transfer permission, ETH and WETH that a sale pays into the account have no direct way out: the owner calling `executeWithTimeLock` for a native or WETH transfer reverts with `NoPermission(owner)`. That is a safe default, but a reviewer found it on a fork before we had thought it through. A worked example of "the owner may withdraw ETH and one ERC20 only through a time-delayed request" (the permission, the guard whitelist entry, and the request and approve calls) would make the choice explicit.
 - **We first built meta-transactions by hand.** Before moving to the SDK, the agent signed `MetaTransaction` structs with a hand-copied tuple string and selector, and the Solidity side kept a mirror of the EngineBlox structs. The packages now cover both (below).
 
 ### Moving to the published packages (@bloxchain/contracts 2.0.0, @bloxchain/sdk 2.0.2)
@@ -51,4 +53,4 @@ We replaced our own interface file and meta-transaction code with the npm packag
 **Gas (Base fork, our receipts)**
 - `cloneBlox`: **16,130,597 gas**, sent with the catalog's 16,777,216 (2^24) limit. That is 96% of the EIP-7825 per-transaction cap, so the mint only fits as a direct EOA call (as the catalog notes say). A wrapper contract or a multisig adds overhead, and it no longer fits.
 - Owner-signed role config batch (create PLAN_AGENT, add the agent, three permissions): 2,217,767 gas. Guard whitelist batch: 610,623. Broadcaster change request: 439,665.
-- One tranche transfer relayed through the plan is part of a swap sale of about 0.63M gas in total (`test_agentSellsTrancheBySwap`).
+- One tranche transfer relayed through the plan is part of a swap sale of about 0.66M gas in total (`test_agentSellsTrancheBySwap`, the whole test as `forge test` reports it).
