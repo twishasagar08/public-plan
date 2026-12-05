@@ -86,3 +86,38 @@
 .book .tabs button { font: 600 0.68rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); background: transparent; border: 1px solid var(--line); border-radius: 3px; padding: 5px 9px; cursor: pointer; }
 .book .tabs button.on { color: var(--brass); border-color: var(--brass); }
 .book .tabs button:hover { color: var(--text); }
+
+/* the governed account: roles, guard whitelist, timelocked operations */
+.governed { margin-bottom: 80px; }
+.gov-head { display: flex; flex-wrap: wrap; gap: 18px 30px; align-items: end; justify-content: space-between; margin-bottom: 26px; }
+.gov-head h2 { margin-top: 10px; font-size: clamp(1.5rem, 2.6vw, 2.2rem); }
+.gov-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.gov-chips .chip { text-transform: none; letter-spacing: 0.02em; }
+.gov-chips .chip.ok { color: var(--mint); border-color: rgba(60, 242, 180, 0.35); }
+.gov-chips .chip.warn { color: var(--red); border-color: rgba(255, 77, 77, 0.4); }
+.gov-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; }
+.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.role, .guard, .pending { border: 1px solid var(--line); border-radius: 6px; padding: 16px 18px; background: rgba(255, 255, 255, 0.02); transition: border-color 0.3s, transform 0.4s var(--ease); }
+.role:hover { border-color: var(--line-2); transform: translateY(-2px); }
+.role.custom { border-color: rgba(60, 242, 180, 0.3); box-shadow: inset 3px 0 0 var(--mint); }
+.role header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; align-items: baseline; margin-bottom: 8px; }
+.role-name { font: 800 1.05rem var(--display); font-stretch: 115%; letter-spacing: -0.01em; }
+.role p { font-size: 0.92rem; margin-bottom: 10px; }
+.governed .wallets { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; font-weight: 600; }
+.governed .dim { color: var(--dim); font-weight: 500; }
+.perms { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); display: grid; gap: 6px; font-size: 0.86rem; }
+.perms code, .guard code { font: 600 0.84rem var(--mono); color: var(--text); }
+.verb { display: inline-block; margin-right: 8px; padding: 2px 7px; border-radius: 3px; font: 700 0.64rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mint); box-shadow: inset 0 0 0 1px rgba(60, 242, 180, 0.45); }
+.gov-side { display: grid; gap: 14px; align-content: start; }
+.guard p { margin: 8px 0 6px; }
+.governed .small { font-size: 0.84rem; }
+.pending { box-shadow: inset 3px 0 0 var(--brass); }
+.pending .op { margin-top: 10px; }
+.pending .count { font: 800 2.1rem/1.1 var(--display); font-stretch: 118%; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pending .bar { height: 4px; margin: 10px 0 12px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.pending .bar i { display: block; height: 100%; background: var(--brass); box-shadow: 0 0 12px var(--brass); transition: width 1s linear; }
+.pending p { margin-bottom: 6px; }
+.governed .note { margin-top: 20px; font-size: 0.84rem; }
+@media (max-width: 900px) {
+  .gov-grid, .roles { grid-template-columns: 1fr; }
+}

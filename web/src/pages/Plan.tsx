@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Book from "../components/Book";
+import Governed from "../components/Governed";
 import { Unlock } from "../components/motion";
 import { duration, eth, price, short, tokens, when } from "../lib/format";
 import { onBase, type Change, type PlanData, type Sale } from "../lib/planData";
@@ -178,6 +179,8 @@ export default function Plan() {
             <div><dt className="label">Agent key</dt><dd><Link d={d} kind="address" id={d.agent} /></dd></div>
           </dl>
         </div>
+
+        {d.governance && <Governed d={d} g={d.governance} now={now} />}
 
         <h2 className="sub reveal">Every sale, with its reason</h2>
         <div className="sales">{[...d.sales].reverse().map((s) => <SaleCard key={s.index} d={d} s={s} />)}</div>
