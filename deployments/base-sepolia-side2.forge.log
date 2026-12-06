@@ -117,3 +117,34 @@ ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
 Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/cancel-latest.json
 
 Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/cancel-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  cancelled txId 8
+  seconds before releaseTime 86392
+  account still holds 15000000000000000000000
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 182539
+
+Estimated amount required: 0.000002007929 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/cancel-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/cancel-latest.json
