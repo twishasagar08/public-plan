@@ -11,8 +11,9 @@
 # Run one step at a time, in this order:
 #   setup  sell A  refuse A  approve A  sell B  cancel B  summary
 # Env: RPC; TEST_PK (the founder), SIDE_{AGENT,REVIEWER,SETUP}_PK, SIDE_RECOVERY_ADDR (~/projects/.cache/keys/pp-side.env);
-# OPENAI_API_KEY (openai.env) for sell. A sell step takes AMOUNT (whole tokens), OFFER_PER1M (the buyer's price, ETH per
-# 1M tokens), BUYER (default: the team's bidder wallet), HELD_DEPTH_PCT and HELD_MARGIN_PCT (the rule's thresholds).
+# OPENAI_API_KEY (openai.env) for sell. A sell step takes AMOUNT (whole tokens), POST_TX (a buyer's Posted offer in the
+# live plan's book: held.ts reads the buyer and price from it), HELD_DEPTH_PCT and HELD_MARGIN_PCT (the rule's thresholds).
+# (Cases A and B ran before POST_TX existed: their buyer and price were operator inputs.)
 # SIDE_NAME (default base-sepolia-side2) and OUT_DIR (default deployments) name the record; a fork run sets OUT_DIR.
 set -e
 setopt pipefail
@@ -30,7 +31,6 @@ EX=https://sepolia.basescan.org
 FACTORY=0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8 QUOTER=0xC5290058841028F1614F3A6F0F5816cAd0df5E27
 W=0x4200000000000000000000000000000000000006
 LIVE_AGENT=0x4a9b1E16f794b581527BB8D2E4974560D3e12fD4
-TEAM_BUYER=0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822 # the team's bidder wallet (a team wallet), named as the buyer
 unset AGENT_PK SETUP_PK OWNER_PK DEPLOY_NAME
 : ${TEST_PK:?} ${SIDE_AGENT_PK:?} ${SIDE_REVIEWER_PK:?} ${SIDE_SETUP_PK:?} ${SIDE_RECOVERY_ADDR:?}
 owner=$(cast wallet address $TEST_PK) agent=$(cast wallet address $SIDE_AGENT_PK)
@@ -139,17 +139,16 @@ print(next('0x'+l['topics'][2][-40:] for l in r['logs'] if l['topics'][0]==t))")
   ;;
 
 sell)
-  : ${OPENAI_API_KEY:?} ${AMOUNT:?} ${OFFER_PER1M:?}
-  b=${BUYER:-$TEAM_BUYER}
-  o=$(cd ../agent && RPC_URL=$R SIDE_NAME=$NAME OUT_DIR=$OUT CASE=$case_ BUYER=$b npx tsx src/held.ts)
+  : ${OPENAI_API_KEY:?} ${AMOUNT:?} ${POST_TX:?}
+  o=$(cd ../agent && RPC_URL=$R SIDE_NAME=$NAME OUT_DIR=$OUT CASE=$case_ npx tsx src/held.ts)
   echo "$o"
   line=$(echo "$o" | tail -1)
-  read held id rel htx mtx dec <<< $(python3 -I -c "
+  read held id rel htx mtx dec b px <<< $(python3 -I -c "
 import json,sys; d=json.loads(sys.argv[1])
-print(d['held'], d.get('txId','-'), d.get('releaseTime','-'), d.get('heldTx','-'), d.get('memoTx','-'), d['decision'])" "$line")
+print(d['held'], d.get('txId','-'), d.get('releaseTime','-'), d.get('heldTx','-'), d.get('memoTx','-'), d['decision'], d['buyer'], d['offerPer1M'])" "$line")
   section "Case $case_: the model decides, the rule holds it"
   if [[ $held != True ]]; then
-    echo "- not held: model decision \"$dec\" (see $NAME.agent.json); nothing sent" >> $md
+    echo "- not held: model decision \"$dec\" on the offer in $EX/tx/$POST_TX (see $NAME.agent.json); nothing sent" >> $md
     put case${case_}Held=no case${case_}Decision=$dec
     exit 0
   fi
@@ -157,7 +156,7 @@ print(d['held'], d.get('txId','-'), d.get('releaseTime','-'), d.get('heldTx','-'
   rule=$(python3 -I -c "import json,sys;print('; '.join(json.loads(sys.argv[1])['sensitive']))" "$line")
   amt=$(python3 -I -c "import json,sys;print(json.loads(sys.argv[1])['amount'])" "$line")
   put case${case_}Held=yes case${case_}TxId=$id case${case_}ReleaseTime=$rel case${case_}To=$b case${case_}Amount=$amt case${case_}Decision=$dec
-  note case${case_}Held $htx "MODEL-DECIDED SALE, HELD: OpenAI gpt-5.4-mini decided to sell $(python3 -c "print(f'{$amt/1e18:,.0f}')") tokens to $b (the team's own bidder wallet) at $OFFER_PER1M ETH per 1M; the rule held it (${rule}); the side agent key filed the transfer with executeWithTimeLock, PENDING as txId $id until releaseTime $rel (unix)"
+  note case${case_}Held $htx "MODEL-DECIDED SALE, HELD: OpenAI gpt-5.4-mini decided to sell $(python3 -c "print(f'{$amt/1e18:,.0f}')") tokens to $b at $px ETH per 1M (buyer and price read by held.ts from that wallet's Posted offer in the live plan's book, $EX/tx/$POST_TX); the rule held it (${rule}); the side agent key filed the transfer with executeWithTimeLock, PENDING as txId $id until releaseTime $rel (unix)"
   note case${case_}Reason $mtx "the model's reason on chain (UTF-8 calldata of a memo from the side agent key to itself, naming txId $id): \"$reason\""
   ;;
 

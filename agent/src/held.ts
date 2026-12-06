@@ -8,14 +8,17 @@
  * timelock, where the reviewer key may approve or cancel it. The model's reason goes on chain as the UTF-8 calldata of a
  * zero-value memo transaction from the side agent key to itself, naming the held txId.
  *
- * This is the token leg only: the buyer is a wallet the operator names (in the demo, the team's own wallet) and no
- * payment is part of it. The live plan's sales do not take this path; they go straight through its plan.
+ * The buyer and price come from one real Posted event in the live plan's public book (POST_TX): the post's sender is
+ * the buyer, its priceWad the offer, its amount (ETH wei) the most it will spend. The operator still picks the post and
+ * the tranche size. That post was made for the live plan's token, not this side token; it is replayed here as input.
+ * This is the token leg only: no payment is part of it. The live plan's sales do not take this path; they go straight
+ * through its plan.
  *
  * Prints one JSON line (the shell writes the record). Appends the prompt, raw reply, facts and thresholds to
  * deployments/<SIDE_NAME>.agent.json (or $OUT_DIR when set, for a fork run).
  *
  * Env: RPC_URL, SIDE_AGENT_PK, OPENAI_API_KEY, SIDE_NAME (default base-sepolia-side2), CASE (a label, e.g. A),
- * AMOUNT (whole tokens), BUYER (address), OFFER_PER1M (the buyer's price, ETH per 1M tokens),
+ * AMOUNT (whole tokens), POST_TX (the buyer's Posted transaction in the live plan's book), POST_TRANCHE (default 5),
  * HELD_DEPTH_PCT (default 1), HELD_MARGIN_PCT (default 5), OUT_DIR (default deployments).
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,7 +31,7 @@ import { networkFor, ROOT } from "./config.js";
 import { rpc, type Chain } from "./chain.js";
 import { chat, llmIdentity, type ChatOpts } from "./llm.js";
 import { readMarket } from "./market.js";
-import { per1M, wadFrom1M } from "./book.js";
+import { per1M } from "./book.js";
 
 /** The live plan's account and agent key: this tool refuses to touch either. */
 const LIVE_AGENT = "0x4a9b1e16f794b581527bb8d2e4974560d3e12fd4";
@@ -52,6 +55,8 @@ export type HeldFacts = {
   limitWad: bigint; // the operator-set limit for this side account
   offerWad: bigint; // the named buyer's price
   buyer: Address;
+  postCapWei: bigint; // the most ETH the buyer's post says it will spend
+  postTx: Hex; // the buyer's Posted transaction in the live plan's book
 };
 export type Thresholds = { depthPct: number; marginPct: number };
 
@@ -74,7 +79,7 @@ export function heldPrompt(f: HeldFacts) {
     `Facts: tranche ${tok(f.amount)} tokens (the account holds ${tok(f.accountBalance)}). The Uniswap v3 pool holds ${tok(f.poolDepth)} tokens.`,
     `Spot ${p(f.spotWad)} ETH per 1M tokens. Selling the whole tranche by swap would net ${p(f.swapNetWad)} ETH per 1M (moves the price ${(f.impactBps / 100).toFixed(2)}%).`,
     `The founder's limit price is ${p(f.limitWad)} ETH per 1M; nothing may sell below it.`,
-    `Buyer ${f.buyer} offers ${p(f.offerWad)} ETH per 1M for the whole tranche (${eth.toPrecision(3)} ETH).`,
+    `Buyer ${f.buyer} posted an offer on chain in the public book of the founder's other (live) plan (tx ${f.postTx}): ${p(f.offerWad)} ETH per 1M, for up to ${(Number(f.postCapWei) / 1e18).toPrecision(3)} ETH. At that price this tranche is ${eth.toPrecision(3)} ETH.`,
     `Options: "sell" delivers the tranche to that buyer at the offered price; "wait" declines for now.`,
     `Reply with JSON only: {"decision": "sell" or "wait", "reason": one or two plain present-tense sentences for token holders on the public page saying why; do not claim the sale already happened}.`,
   ].join("\n");
@@ -114,7 +119,17 @@ async function main() {
 
   const label = env.CASE ?? "A";
   const amount = parseEther(env.AMOUNT ?? "");
-  const buyer = getAddress(env.BUYER ?? "");
+  // the buyer and price: one real Posted event in the live plan's book, not operator-typed numbers
+  const postTx = env.POST_TX as Hex;
+  const postRc = await pub.getTransactionReceipt({ hash: postTx });
+  const posts = parseEventLogs({ abi: parseAbi(["event Posted(address indexed from, uint16 indexed tranche, uint128 amount, uint256 priceWad, string text)"]), logs: postRc.logs, eventName: "Posted" })
+    .filter((l) => l.address.toLowerCase() === String(live.plan).toLowerCase());
+  if (posts.length !== 1) throw new Error(`${postTx} holds ${posts.length} Posted events from the live plan`);
+  const post = posts[0].args;
+  if (post.tranche !== Number(env.POST_TRANCHE ?? 5)) throw new Error(`the post is for tranche index ${post.tranche}`);
+  if (post.amount === 0n || post.priceWad === 0n) throw new Error("the post is not an offer (no amount or price)");
+  if ([LIVE_AGENT, String(live.agent).toLowerCase(), String(live.owner).toLowerCase()].includes(post.from.toLowerCase())) throw new Error("the post is the seller's, not a buyer's");
+  const buyer = getAddress(post.from);
   const t: Thresholds = { depthPct: Number(env.HELD_DEPTH_PCT ?? 1), marginPct: Number(env.HELD_MARGIN_PCT ?? 5) };
   const bal = (a: Address) => pub.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [a] });
   const cfg = { net, deployment: { chainId: rec.chainId, plan: account }, uniswapApiKey: undefined };
@@ -128,10 +143,13 @@ async function main() {
     swapNetWad: (market.quoteOut * 10n ** 18n) / amount,
     impactBps: market.impactBps,
     limitWad: BigInt(rec.minPriceWad),
-    offerWad: wadFrom1M(Number(env.OFFER_PER1M)),
+    offerWad: post.priceWad,
     buyer,
+    postCapWei: post.amount,
+    postTx,
   };
   if (f.accountBalance < amount) throw new Error("the account holds less than the tranche");
+  if ((amount * f.offerWad) / 10n ** 18n > f.postCapWei) throw new Error("the tranche at the posted price is more than the post's cap");
 
   // the model decides; no fallback to rules here: no model answer, no sale
   const llm: ChatOpts = { provider: "openai", model: env.SELLER_MODEL ?? "gpt-5.4-mini", fresh: true };
@@ -144,7 +162,7 @@ async function main() {
   const out: Record<string, unknown> = {
     case: label, model: llmIdentity(llm), decision: d.decision, reason: d.reason, sensitive: why, buyer, amount,
     offerPer1M: per1M(f.offerWad), limitPer1M: per1M(f.limitWad), spotPer1M: per1M(f.spotWad), swapNetPer1M: per1M(f.swapNetWad),
-    depthShare: Number(amount) / Number(f.poolDepth), thresholds: t,
+    depthShare: Number(amount) / Number(f.poolDepth), thresholds: t, postTx,
   };
 
   if (d.decision === "sell" && why.length) {
@@ -164,7 +182,7 @@ async function main() {
       throw new Error(`held record does not match (status ${rec2.status})`);
     }
     // the model's reason on chain: UTF-8 calldata of a zero-value memo from the side agent key to itself
-    const memo = `PUBLIC PLAN SIDE-2 HELD SALE ${label} | account ${account} txId ${txId} | model ${llm.provider} ${llm.model} decided: ${d.decision} ${(Number(amount) / 1e18).toLocaleString("en-US")} tokens to ${buyer} at ${per1M(f.offerWad).toPrecision(4)} ETH per 1M | reason: ${d.reason} | held by rule: ${why.join("; ")}`;
+    const memo = `PUBLIC PLAN SIDE-2 HELD SALE ${label} | account ${account} txId ${txId} | model ${llm.provider} ${llm.model} decided: ${d.decision} ${(Number(amount) / 1e18).toLocaleString("en-US")} tokens to ${buyer} at ${per1M(f.offerWad).toPrecision(4)} ETH per 1M (its Posted offer ${postTx}) | reason: ${d.reason} | held by rule: ${why.join("; ")}`;
     const memoTx = await wallet.sendTransaction({ to: signer.address, value: 0n, data: toHex(memo) });
     const m = await pub.waitForTransactionReceipt({ hash: memoTx });
     if (m.status !== "success") throw new Error(`memo failed: ${memoTx}`);
