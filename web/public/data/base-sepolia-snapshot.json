@@ -358,9 +358,9 @@
       "tx": "0x597e728a0d62a66a84665d4d1daf50dbcc57a9a756d7870b083deb52c3ccc13f"
     }
   ],
-  "now": 1796542515,
-  "block": 68103234,
-  "logsTo": 68103234,
+  "now": 1796551276,
+  "block": 68147036,
+  "logsTo": 68147036,
   "governance": {
     "sdk": "2.0.2",
     "protocolVersion": "1.1.0",
@@ -460,8 +460,8 @@
         "newBroadcaster": "0x5CCbbA6b6132522549E661A467e31Aa2F23Fb8EC"
       }
     ],
-    "block": 68103259,
-    "now": 1796542520
+    "block": 68147066,
+    "now": 1796551282
   },
   "refused": [
     {
@@ -566,10 +566,10 @@
     },
     "changeNow": {
       "refused": true,
-      "says": "BeforeReleaseTime(1796583011, 1796542525)"
+      "says": "BeforeReleaseTime(1796583011, 1796551286)"
     }
   },
-  "readAt": 1796542525,
+  "readAt": 1796551286,
   "testnet": true,
   "explorer": "https://sepolia.basescan.org",
   "run": "base-sepolia"
