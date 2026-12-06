@@ -12,6 +12,13 @@ export type Deployment = {
   agent: Address;
   deployBlock: number;
   chainId: number;
+  setup?: Address; // the key that relayed the account's setup; SETUP_KEYS has it for deployments that predate this field
+};
+
+/** Setup keys of deployments whose JSON does not name one (from deployments/<name>.links.md, "Funding"). The plain-ETH
+ * funding check counts ETH from them as the founder's money. */
+export const SETUP_KEYS: Record<string, Address> = {
+  "base-sepolia-2": "0x3aF5Bcb1aEcE162CC8f6A283dcf47B74916535f0",
 };
 
 /** Where the agent finds Uniswap on each chain it runs on. A deployment picks its network by its chainId,
@@ -25,6 +32,7 @@ export type Network = {
   blockSeconds: number; // auction lengths are in blocks; this turns them into time for the model and the public reason
   tradingApi: boolean; // the Uniswap Trading API quotes this chain
   explorer: string;
+  blockscout: string; // Blockscout API host: the plain-ETH funding check reads a bidder's transactions from it
 };
 
 export const NETWORKS: Record<number, Network> = {
@@ -37,6 +45,7 @@ export const NETWORKS: Record<number, Network> = {
     blockSeconds: 0.2, // measured on mainnet.base.org: 1000 blocks in 200 s, Dec 2026 (older blocks were 2 s apart)
     tradingApi: true,
     explorer: "https://basescan.org",
+    blockscout: "https://base.blockscout.com",
   },
   84532: {
     name: "Base Sepolia",
@@ -47,6 +56,7 @@ export const NETWORKS: Record<number, Network> = {
     blockSeconds: 0.2, // measured: 1000 blocks in 200 s, Dec 2026
     tradingApi: false,
     explorer: "https://sepolia.basescan.org",
+    blockscout: "https://base-sepolia.blockscout.com",
   },
 };
 

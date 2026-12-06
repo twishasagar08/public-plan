@@ -145,7 +145,8 @@ async function execute(out: Extract<DeskOutcome, { kind: "final" }>, amount: big
   const d = out.decision;
   const cards = out.bidders.map((b) =>
     `${short(b.addr)} ${b.label}: ${num(b.eth)} ETH${b.weth ? ` + ${num(b.weth)} WETH` : ""}` +
-    (b.coverage !== null ? `, covers ${b.coverage}x its offer` : "") + (b.fundedByFounder.length ? `, funded by the founder (${b.fundedByFounder[0]})` : "")).join("; ");
+    (b.coverage !== null ? `, covers ${b.coverage}x its offer` : "") + (b.fundedByFounder.length ? `, funded from the founder's side (${b.fundedByFounder[0]})` : "") +
+    (b.ethFundingCheck?.startsWith("lookup failed") ? ", founder-funding lookup failed so not counted as backed" : "")).join("; ");
   const what = d.venue === "auction"
     ? `auction ${d.blocks} blocks, floor ${per(d.floorWad)} per 1M (${(Number(d.floorWad) / Number(p.minPriceWad)).toFixed(2)}x limit)${out.clamped ? ", capped under the best credible offer" : ""}`
     : d.venue;
