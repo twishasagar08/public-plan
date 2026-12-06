@@ -15,8 +15,11 @@ import { AuctionParameters, ICCA, ICCAFactory, IERC20, ISwapRouter02 } from "./i
 /// that timelock is the plan's public cooling-off period.
 contract PublicPlan {
     uint256 internal constant MPS = 1e7; // CCA: total supply in milli-basis-points
-    /// Shortest auction the plan will start: about 17 minutes of 2 s blocks, so outside buyers have time to bid.
-    uint40 public constant MIN_AUCTION_BLOCKS = 500;
+    /// Shortest auction the plan will start. Base and Base Sepolia make a block every 0.2 s, so 5000 blocks is about
+    /// 17 minutes: time for outside buyers to see the auction and bid.
+    uint40 public constant MIN_AUCTION_BLOCKS = 5000;
+    /// Longest auction: 50000 blocks, about 2.8 hours at 0.2 s. The agent cannot lock a tranche away for days.
+    uint40 public constant MAX_AUCTION_BLOCKS = 50_000;
 
     address public immutable account;
     address public immutable token;
@@ -31,9 +34,14 @@ contract PublicPlan {
     uint128 public immutable trancheMax; // most tokens one tranche may sell
     uint256 public immutable minPriceWad; // limit price: least wei of ETH per 1e18 token units
 
-    uint16 public sold;
+    uint16 public sold; // sales made so far; the next sale is tranche number `sold`
     uint64 public nextAt;
+    /// Tokens the plan may still sell. Starts at tranches * trancheMax. Each sale uses up a whole tranche (trancheMax,
+    /// or what is left if less) and gets back what it returned unsold, so a part-sold tranche does not waste its slot.
+    /// The plan is finished when this reaches zero; there can be more than `tranches` sales, never more tokens.
+    uint256 public remaining;
     mapping(address auction => bool) public isAuction;
+    mapping(address auction => uint256) public auctioned; // tokens each unsettled auction took from the plan
 
     event TrancheSwapped(uint16 indexed index, uint256 amount, uint256 proceeds, address router, string reason);
     event TrancheAuctioned(
@@ -74,6 +82,7 @@ contract PublicPlan {
         trancheMax = c.trancheMax;
         minPriceWad = c.minPriceWad;
         nextAt = c.start;
+        remaining = uint256(c.tranches) * c.trancheMax;
     }
 
     modifier onlyAgent() {
@@ -115,6 +124,7 @@ contract PublicPlan {
         uint256 left = IERC20(token).balanceOf(address(this));
         uint256 unsold = left - held;
         if (left > 0) IERC20(token).transfer(account, left);
+        remaining += unsold; // what did not sell can be sold later
         proceeds = IERC20(weth).balanceOf(account) - wethBefore; // only WETH the swap paid the account counts
         if (proceeds * 1e18 < (amount - unsold) * minPriceWad) revert OffPlan("below limit price");
         emit TrancheSwapped(sold - 1, amount - unsold, proceeds, swapRouter, reason);
@@ -122,21 +132,26 @@ contract PublicPlan {
 
     /// @notice Sell the next tranche through a Uniswap CCA auction. The agent sets the floor from what buyers revealed
     /// in the book, but never below the plan's limit price: a fooled agent can leave a tranche unsold, not sell it cheap.
-    /// @param blocks auction length in blocks; at least MIN_AUCTION_BLOCKS, and must divide 1e7 so the release
-    /// schedule sums exactly
+    /// @param blocks auction length in blocks; MIN_AUCTION_BLOCKS to MAX_AUCTION_BLOCKS, and must divide 1e7 so the
+    /// release schedule sums exactly
     function sellByAuction(EngineBlox.MetaTransaction calldata metaTx, uint40 blocks, uint256 floorWad, string calldata reason)
         external
         onlyAgent
         returns (address auction)
     {
         if (blocks < MIN_AUCTION_BLOCKS) revert OffPlan("auction too short");
+        if (blocks > MAX_AUCTION_BLOCKS) revert OffPlan("auction too long");
         if (MPS % blocks != 0) revert OffPlan("blocks must divide 1e7");
         if (floorWad < minPriceWad) revert OffPlan("floor below limit");
         if (floorWad > type(uint128).max) revert OffPlan("floor too high"); // the << 96 below must not wrap
         uint256 amount = _pullTranche(metaTx);
 
-        // floor in CCA units (currency per token, Q96), rounded up onto a 100-tick grid
-        uint256 floorRaw = (floorWad << 96) / 1e18;
+        // floor in CCA units (currency per token, Q96), rounded up so it is never under floorWad, then raised by one part
+        // per million: the CCA rounds the currency it sweeps down (one wei in our tests), and the margin keeps proceeds
+        // at or above tokens sold * limit once an auction raises a few million wei (0.000000000004 ETH in the smallest
+        // test). Then up onto a 100-tick grid.
+        uint256 floorRaw = ((floorWad << 96) + 1e18 - 1) / 1e18;
+        floorRaw += floorRaw / 1e6;
         uint256 tick = (floorRaw + 99) / 100;
         uint64 startBlock = uint64(block.number);
         uint64 endBlock = startBlock + blocks;
@@ -155,6 +170,7 @@ contract PublicPlan {
         });
         auction = ccaFactory.create(token, amount, abi.encode(p), keccak256(abi.encode(address(this), sold)));
         isAuction[auction] = true;
+        auctioned[auction] = amount;
         IERC20(token).transfer(auction, amount);
         ICCA(auction).onTokensReceived();
         emit TrancheAuctioned(sold - 1, amount, auction, p.floorPrice, endBlock, reason);
@@ -171,6 +187,8 @@ contract PublicPlan {
     function settle(address auction) external {
         if (!isAuction[auction]) revert OffPlan("unknown auction");
         isAuction[auction] = false;
+        uint256 took = auctioned[auction];
+        delete auctioned[auction];
         uint256 ethBefore = address(this).balance;
         uint256 tokBefore = IERC20(token).balanceOf(address(this));
         ICCA(auction).sweepCurrency();
@@ -181,7 +199,9 @@ contract PublicPlan {
         (bool ok,) = account.call{ value: eth }("");
         if (!ok) revert OffPlan("account refused ETH");
         if (tok > 0) IERC20(token).transfer(account, tok);
-        emit AuctionSettled(auction, eth - ethBefore, tok - tokBefore);
+        uint256 unsold = tok - tokBefore;
+        remaining += unsold < took ? unsold : took; // what did not sell can be sold later; never more than it took
+        emit AuctionSettled(auction, eth - ethBefore, unsold);
     }
 
     /// @dev Checks the agent's signed meta-transaction is exactly "transfer one tranche to this plan", relays it,
@@ -204,11 +224,13 @@ contract PublicPlan {
         (to, amount) = abi.decode(t.executionParams, (address, uint256));
         if (to != address(this)) revert OffPlan("tranche must come to the plan");
         if (amount == 0 || amount > trancheMax) revert OffPlan("tranche too big");
-        if (sold >= tranches) revert OffPlan("plan finished");
+        if (remaining == 0) revert OffPlan("plan finished");
+        if (amount > remaining) revert OffPlan("over the plan total");
         if (block.timestamp < nextAt) revert OffPlan("too early");
 
         sold += 1;
         nextAt = uint64(block.timestamp) + interval;
+        remaining -= remaining < trancheMax ? remaining : trancheMax; // a whole tranche, whatever this sale's size
         uint256 before = IERC20(token).balanceOf(address(this));
         IGuardController(account).requestAndApproveExecution(m);
         if (IERC20(token).balanceOf(address(this)) - before != amount) revert OffPlan("tranche did not arrive");
