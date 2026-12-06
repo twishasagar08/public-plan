@@ -128,7 +128,7 @@ function SideDemo() {
 }
 
 /** The Uniswap v4 hook demo (deployments/base-sepolia-v4.*): PlanGuardHook on Uniswap's Base Sepolia PoolManager, reading a
- * side PublicPlan that is not adopted. Operator-run; the plan side is the founder key acting as the plan's agent. */
+ * side PublicPlan that is not adopted. Operator-run except one model-sized sale; the plan side is the founder key acting as the plan's agent. */
 const V4: [kind: "refused" | "allowed" | "step", label: string, hash: string][] = [
   ["step", "PlanGuardHook is deployed through the CREATE2 deployer at a mined salt, so its address grants beforeSwap and afterSwap only (Sourcify exact match)", "0xd84aa7f1c4744a92e9be784190166a270cfef785d6ca90395be8f45f08fe5ad2"],
   ["step", "A v4 pool, native ETH / a fresh test token, is initialized with the hook at 1,000,000 tokens per ETH", "0x2f4331d436bddbc6e33735f2d7780d98a6aba1d178d88dd405056432538b0479"],
@@ -138,6 +138,8 @@ const V4: [kind: "refused" | "allowed" | "step", label: string, hash: string][] 
   ["refused", "The plan side sells 5,000 tokens, which would push the pool under the plan's limit: OffPlan(\"below limit price\"), refused after the swap", "0xc5b929a2610b3508181dcf2d2905ec57673ca5d1535b0d8fa3026d89fcc49b2b"],
   ["allowed", "The plan side sells 500 tokens inside the plan: PlanSale, about 1.01e-6 ETH per token, above the 0.8e-6 limit", "0x24e0d54563fb3b36ceedb16877853acffee8839f53ee838ea6282db023e93ae9"],
   ["refused", "The plan side sells 500 tokens again right after, sooner than the plan's 600 s interval: OffPlan(\"too early: interval\")", "0x121ad9469173a99d550bbb079c97eea40ecbb6d944a2e22f0e7ef307672da408"],
+  ["allowed", "The model (gpt-5.4-mini) sizes a sale from eth_call quotes: 4,000 tokens, the largest quote the hook accepts; PlanSale, about 0.9e-6 ETH per token", "0xdbfe91c66808ac8b11e4ab6f129e25d7f2e7916b120d4856611571d61af862b2"],
+  ["refused", "Operator probe: the model's 4,000-token sale sent again at once: OffPlan(\"too early: interval\")", "0x3b6579af95586db2a6598dfcef976687e06eac2839ce3c4cc14d211e85b788d3"],
 ];
 
 function V4Hook() {
@@ -148,7 +150,7 @@ function V4Hook() {
         PlanGuardHook reads a PublicPlan and makes the v4 pool refuse the plan side's off-plan sells: more than one tranche,
         before the plan's time or interval, or below its limit price. Everyone else trades normally. The plan side is a sell
         whose PoolManager caller is the plan or its account, or whose transaction comes from the plan's agent key. Run by the
-        operator on Uniswap's Base Sepolia PoolManager: no model decides anything here, the plan side is the founder key acting
+        operator on Uniswap's Base Sepolia PoolManager, except one sale whose size the model chose; the plan side is the founder key acting
         as this plan's agent, and the trader is a team key. The hook cannot see who pays a router's swap, so tokens moved to
         another wallet trade freely, and sales in other venues never reach it; it does not update the plan's own state. This
         plan is not adopted by its account and is not the live plan, which sells through the v3 swap and the CCA. Every
