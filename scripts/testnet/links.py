@@ -19,8 +19,13 @@ labels = {
     ("Pool.s.sol", "approve(address,uint256)"): "founder approves the position manager",
     ("Pool.s.sol", "mint((address,address,uint24,int24,int24,uint256,uint256,uint256,uint256,address,uint256))"): "liquidity added",
     ("DeployTestnet.s.sol", "transfer(address,uint256)"): "founder deposits tokens in the account",
-    ("DeployTestnet.s.sol", "roleConfigBatchRequestAndApprove(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))"): "role config: PLAN_AGENT created and scoped",
-    ("DeployTestnet.s.sol", "guardConfigBatchRequestAndApprove(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))"): "guard whitelist: transfer may reach the token only",
+    # a list labels each call in turn: DeployTestnet configures the agent first, then the owner's withdraw rights
+    ("DeployTestnet.s.sol", "roleConfigBatchRequestAndApprove(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))"): [
+        "role config: PLAN_AGENT created and scoped",
+        "role config: owner may withdraw proceeds (WETH unwrap, ETH transfer), only through the timelock"],
+    ("DeployTestnet.s.sol", "guardConfigBatchRequestAndApprove(((uint256,uint256,uint8,(address,address,uint256,uint256,bytes32,bytes4,bytes),bytes32,bytes32,(address,uint256,address,uint256)),(uint256,uint256,address,bytes4,uint8,uint256,uint256,address),bytes32,bytes,bytes))"): [
+        "guard whitelist: transfer may reach the token only",
+        "guard: WETH.withdraw registered as time-delayed, WETH its only target"],
     ("DeployTestnet.s.sol", "CREATE"): "plan contract deployed",
     ("DeployTestnet.s.sol", "updateBroadcasterRequest(address,address)"): "adoption requested",
     ("Adopt.s.sol", None): "plan adopted as the only broadcaster",
@@ -48,6 +53,11 @@ for s in ["Pool.s.sol", "cloneBlox", "DeployTestnet.s.sol", "Adopt.s.sol", "Sell
     p = os.path.join(bdir, s, chain, "run-latest.json")
     if not os.path.exists(p):
         continue
+    seen = {}
     for t in json.load(open(p))["transactions"]:
         kind = "CREATE" if t["transactionType"] == "CREATE" else t.get("function")
-        show(labels.get((s, kind)) or labels.get((s, None)) or f"{s} {kind}", t["hash"])
+        label = labels.get((s, kind)) or labels.get((s, None)) or f"{s} {kind}"
+        if isinstance(label, list):
+            n = seen[kind] = seen.get(kind, -1) + 1
+            label = label[min(n, len(label) - 1)]
+        show(label, t["hash"])
