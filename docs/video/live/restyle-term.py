@@ -13,7 +13,7 @@ body{background-image:linear-gradient(#e7e1d2 1px,transparent 1px);background-si
 #p{flex:1;border:1px solid #1b1a17;box-shadow:8px 8px 0 #e0218a;background:#fdf6e3;padding:8px}
 .ap-wrapper .ap-player{--term-color-background:#fdf6e3}
 .ap-overlay-start,.ap-overlay-loading{display:none!important}
-#cut{position:absolute;z-index:6;left:70px;bottom:22px;background:none;color:#1b1a17;font:italic 17px/1 Georgia,serif;padding:0;opacity:0;transition:none}
+#cut{display:none!important;position:absolute;z-index:6;left:70px;bottom:22px;background:none;color:#1b1a17;font:italic 17px/1 Georgia,serif;padding:0;opacity:0;transition:none}
 </style>"""
 h = re.sub(r"<style>.*?</style>", css, h, count=1, flags=re.S)
 h = h.replace("theme: 'monokai'", "theme: 'solarized-light'").replace("terminalFontSize: '15px'", "terminalFontSize: '16px'")

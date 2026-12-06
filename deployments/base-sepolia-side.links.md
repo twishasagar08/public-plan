@@ -41,7 +41,7 @@ auction runs about 17 minutes.
 - operator-run, not a model decision: the side agent key sells tranche 1 (10,000 tokens) through the plan by a 5000-block Uniswap CCA auction 0x0c656e46798f28eee09f61406aa1444dd46ce1e1, floor 0.08974022899 ETH per 1M (6% above the limit), ends at block 68054056 (TrancheAuctioned): https://sepolia.basescan.org/tx/0xdd3452f909bd1fa4416af7da57c1105b87bf7b1862a26f6034217245382f4119
 
 ### 2. The team's bidder wallet bids
-- BID (the team's own bidder wallet 0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822, a team wallet, not an outside buyer): 0.0006 ETH in the side plan's CCA auction, 50 ticks over the floor (max 0.134610478095 ETH per 1M): https://sepolia.basescan.org/tx/0xbced6847a939fe7183d66544554b5f1d7d6db661275f60f75078f3176372ab5c
+- BID (the team's own bidder wallet 0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822, a team wallet, not an independent buyer): 0.0006 ETH in the side plan's CCA auction, 50 ticks over the floor (max 0.134610478095 ETH per 1M): https://sepolia.basescan.org/tx/0xbced6847a939fe7183d66544554b5f1d7d6db661275f60f75078f3176372ab5c
 
 ### 2. Settlement
 - auction for tranche 1 settled through the plan by the founder wallet (anyone may settle; AuctionSettled): 599999999999999 wei (0.000599999999999999 ETH) to the account, 3314042021583658102989 token units unsold and returned; tokens sold x limit = 566037169813275 wei, proceeds >= that: yes: https://sepolia.basescan.org/tx/0x735e0de5e7fc95fee1494653ded321875796472e9b6daf54c16ef3b027151fd7

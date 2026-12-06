@@ -16,11 +16,6 @@ const INIT = `
 addEventListener('DOMContentLoaded', () => {
   if (location.protocol.startsWith('http') && location.hostname !== 'github.com') {
     // the site draws its own cursor; we only add the fork label, on every page that shows run data
-    const b = document.createElement('div');
-    b.id = '__fork';
-    b.textContent = 'Live on Base Sepolia testnet, 6 Dec 2026';
-    b.style.cssText = 'position:fixed;right:22px;top:14px;z-index:2147483646;pointer-events:none;background:#f3efe4;border:1px solid #1b1a17;color:#1b1a17;font:500 14px/1 Georgia,serif;padding:7px 12px;border-radius:0;box-shadow:3px 3px 0 #e0218a';
-    document.documentElement.appendChild(b);
     if (!location.hostname.includes('blockscout')) return; // the site draws its own cursor; Blockscout gets ours
   }
   const c = document.createElement('div');
@@ -96,6 +91,9 @@ async function cue(label) {
   cues.push([t, label]); console.log(((t - T0) / 1000).toFixed(1), label);
   last = { i, t };
 }
+async function spend(step) { if (!last) return; for (let k = 0; ; k++) { const left = est[last.i] * HOLD * 1000 - (Date.now() - last.t); if (left < 1500) break; await step(k); } }
+const cycle = (t, res) => spend(async (k) => { await mark(t, res[k % res.length]); await sleep(2400); });
+const roam = (p) => spend(async (k) => { await flick(p, [220, 180, -160, 200, -240, 160][k % 6], 900); await move(p, 420 + (k * 230) % 760, 360 + (k * 130) % 380); await sleep(900); });
 async function settle() { if (last) { const left = est[last.i] * HOLD * 1000 - (Date.now() - last.t); if (left > 0) await sleep(left); } }
 
 let n = 0;
@@ -185,9 +183,9 @@ async function pageTo(page, loc, at = 110) {
     await sleep(300);
   }
 }
-// the fork label, re-added if a page lost it while in the background
-const BADGE = 'Live on Base Sepolia testnet, 6 Dec 2026';
+const BADGE = '';
 async function badge(page) {
+  return; // no status bar: the video carries no dates or timestamps
   const added = await page.evaluate((txt) => {
     if (!location.protocol.startsWith('http') || location.hostname === 'github.com' || document.getElementById('__fork')) return false;
     const b = document.createElement('div'); b.id = '__fork'; b.textContent = txt;
@@ -267,6 +265,7 @@ async function playAll(file) { const t = await termPage(file); return t; }
 
 // Public Plan look: hard cuts only, no camera zooms; key terminal rows get an ink-on-paper highlight instead.
 const mark = (t, re) => t.evaluate((re) => {
+  for (const r of document.querySelectorAll('.ap-line')) { r.style.background = ''; r.style.boxShadow = ''; }
   for (const r of document.querySelectorAll('.ap-line')) if (new RegExp(re).test(r.textContent)) { r.style.background = 'rgba(224,33,138,.16)'; r.style.boxShadow = 'inset 4px 0 0 #e0218a'; }
 }, re);
 const playTo = async (t, k) => { if (k === 0) await t.evaluate(() => window.__play()); else await t.evaluate(() => window.__resume()); await marker(t, k); };
@@ -314,11 +313,12 @@ const seller = await hop(cdp, async () => { const t = await termPage('seller.htm
 cdp = await capture(seller);
 await cue('Fixed plan');
 await mark(seller, '^# plan|sale\\(s\\) of 3|next tranche');
+await cycle(seller, ['^# plan', 'sale\\(s\\) of 3', 'next tranche', '# the seller agent']);
 facts.statusRows = await seller.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean).slice(0, 6));
 await settle();
 await playTo(seller, 1);
 await cue('Book opens');
-await mark(seller, 'opened the book for tranche 1');
+await cycle(seller, ['opened the book for tranche 1', 'no offers yet', 'posts so far']);
 await settle();
 
 // ───────── the book on Blockscout ─────────
@@ -329,6 +329,7 @@ await cue('Offers');
 const friend = logs.getByText(/0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d|0x8025d7a4F9F2Dc559013ee876Ac463c7B97f3bF5/i).first();
 if (await friend.count()) { await pageTo(logs, friend, 260); await to(logs, friend, 0.3); await sleep(1500); }
 else { console.log('  WARNING: no faucet wallet address visible on the logs tab'); await flick(logs, 600, 1200); }
+await roam(logs);
 facts.logsText = (await text(logs.locator('main'))).slice(0, 3000);
 await settle();
 
@@ -336,20 +337,20 @@ await settle();
 const team = await hop(cdp, () => playEnd('team.html'));
 cdp = await capture(team);
 await cue('Team wallets');
-await ended(team); await mark(team, 'posted for tranche');
+await ended(team); await cycle(team, ['0x270b', '0x05ac', '0xe93e']);
 await settle();
 
 const book = await hop(cdp, () => playEnd('book.html'));
 cdp = await capture(book);
 await cue('Questions');
-await ended(book); await mark(book, 'Q:');
+await ended(book); await cycle(book, ['Team-', 'Buyer-A +\\[', 'Buyer-B +\\[', 'Q:Buyer-A', 'Q:Buyer-B', 'Q:Team', 'VERDICT', 'A: yes']);
 facts.bookRows = await book.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean));
 await settle();
 
 const desk = await hop(cdp, () => playEnd('desk.html'));
 cdp = await capture(desk);
 await cue('Labels');
-await ended(desk); await mark(desk, 'CREDIBLE|DISCOUNTED');
+await ended(desk); await cycle(desk, ['Buyer-A', 'Buyer-B', 'Team-2', 'Team-3', 'Team-4', 'DECISION']);
 facts.deskRows = await desk.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean));
 await settle();
 
@@ -357,7 +358,7 @@ await settle();
 await hop(cdp, async () => { await front(seller); await playTo(seller, 2); });
 cdp = await capture(seller);
 await cue('Decision');
-await mark(seller, 'tranche 1: (auction|swap|wait)|success in tx');
+await cycle(seller, ['round 1: asked', 'waiting for answers', 'tranche 1: (auction|swap|wait)', 'success in tx']);
 facts.decisionLine = await seller.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent).filter((t) => /tranche 1: (auction|swap|wait)/.test(t)).join(' | '));
 await settle();
 
@@ -368,6 +369,7 @@ await cue('Sale');
 await to(sale, sale.getByText(/called sellBy/).first(), 0.4); await sleep(1500);
 const moved = sale.getByText(/Tokens transferred/).first();
 if (await moved.count()) { await pageTo(sale, moved, 300); await to(sale, moved, 0.5); await sleep(1500); }
+await roam(sale);
 facts.saleText = (await text(sale.locator('main'))).slice(0, 2500);
 await settle();
 
@@ -379,6 +381,7 @@ if (AUCTION) {
   const bid = au.getByText(/BidSubmitted/).first();
   if (await bid.count()) { await pageTo(au, bid, 380); await to(au, bid, 0.5); } else await flick(au, 500, 1200);
   await sleep(1500);
+  await roam(au);
   facts.auctionText = (await text(au.locator('main'))).slice(0, 2500);
   await settle();
 }
@@ -390,6 +393,7 @@ if (txs.settle1 || process.env.SETTLE_TX) {
   const tt = st.getByText(/Tokens transferred|Internal txns/).first();
   if (await tt.count()) { await to(st, tt, 0.4); }
   await sleep(1500);
+  await roam(st);
   facts.settleText = (await text(st.locator('main'))).slice(0, 2500);
   await settle();
 }
@@ -400,6 +404,7 @@ cdp = await capture(halt);
 await jump(halt, 900, 450);
 await cue('Halt');
 await to(halt, halt.getByText(/called halt/).first(), 0.5); await sleep(1500);
+await roam(halt);
 await settle();
 
 const ref = await hop(cdp, () => scout(`/tx/${txs['REFUSED:agentAfterHalt']}`, 'Show revert reason'));
@@ -410,6 +415,7 @@ await click(ref, ref.getByText('Show revert reason').first());
 await sleep(1800);
 const reason = ref.getByText(/halted/).first();
 if (await reason.count()) { await to(ref, reason, 0.3); facts.revertText = await text(reason); }
+await roam(ref);
 await settle();
 
 await cue('Close'); // covered by the closing card in the edit

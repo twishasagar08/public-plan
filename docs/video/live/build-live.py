@@ -1,7 +1,7 @@
 """build-live.py WORK: the voiced live-demo video in the Public Plan look (paper, ink, serif, hard cuts, no music).
 
 WORK holds rec/ (record-live.mjs: frames, cues, pauses), voice/NN.mp3 (one per line of lines-live.json, Twisha's clone),
-card-plan.png and card-close.png. The outside buyer's signing clips are read in place from ~/Downloads (CLIP_OFFER, CLIP_BID).
+card-plan.png, card-close.png and seller-term.webm (record-pip.mjs). The buyer's signing clips are read in place from ~/Downloads (CLIP_OFFER, CLIP_BID).
 Each line gets a slot of LEAD + voice + GAP (0.15 s between lines, no silent stretches); the slot plays its scene from the take (edit.plan: pauses cut, never sped up,
 last frame held if short). Cards and clips cover their slots as full-frame inserts with a lower-left sentence-case caption.
 Writes docs/public-plan-live-demo.mp4, a 720p copy under 10 MB, and WORK/timeline.json."""
@@ -52,36 +52,74 @@ base = f"{W}/base.mp4"
 render_video(master, ops, base, total)
 slot = {l: (s - LEAD, (starts[i + 1] - LEAD) if i + 1 < len(starts) else total) for i, ((l, _), s) in enumerate(zip(lines, starts))}
 
-# 3. inserts: [label, source, [(from, to), ...] or None for a card, caption, fraction of the slot to cover]
+# 3. inserts: [label, source, segments | "card" | "full" | "pip", caption, from, to] (from/to: fractions of the slot)
 # clip segments: (from, to, crop). Crops keep only the Blockscout form ("B") or the form plus the MetaMask confirm dialog ("W");
 # both drop the browser chrome, the left nav and its sticker; "B" also drops the MetaMask side panel and its promo cards.
+# Clip 2 is used only from 264 s to 276.8 s: its MetaMask account list (about 283 s) is never shown.
 CROP = {"B": "crop=1890:1984:180:230", "W": "crop=3120:1984:180:230"}
+TERM = f"{W}/seller-term.webm"; T0 = json.load(open(f"{W}/seller-term.json"))["start"]  # record-pip.mjs: the seller terminal, played straight through
+PAPER = "0xf3efe4"; INK = "0x1b1a17"; TCROP = "crop=1040:820:80:105"  # the terminal text, without the player's own title
+def label_txt(txt, x, y, extra=""):
+    return f"drawtext=fontfile='{FONT}':text='{txt}':x={x}:y={y}:fontsize=28:fontcolor={INK}{extra}"
+def split(label, at, delay, right_title):
+    """The seller's terminal (cast time `at` onward) beside the scene's Blockscout page, which appears `delay` s later, after its line lands."""
+    a, b = slot[label]; dur = b - a; out = f"{W}/split-{label.replace(' ', '_')}.mp4"
+    fc = (f"color=c={PAPER}:s=1920x1080:r={FPS}:d={dur:.3f}[bg];"
+          f"[0:v]fps={FPS},{TCROP},scale=900:-2,tpad=stop_mode=clone:stop_duration=90,trim=0:{dur:.3f},setpts=PTS-STARTPTS,pad=iw+4:ih+4:2:2:color={INK}[t];"
+          f"[1:v]fps={FPS},crop=1240:1000:190:40,scale=920:-2,setpts=PTS-STARTPTS,pad=iw+4:ih+4:2:2:color={INK}[r];"
+          f"[bg][t]overlay=30:150[x];[x][r]overlay=956:150:enable='gte(t,{delay})'[y];"
+          f"[y]{label_txt('The seller agent’s terminal', 30, 100)},{label_txt(right_title, 956, 100, f":enable='gte(t,{delay})'")},format=yuv420p[v]")
+    run(["ffmpeg", "-v", "error", "-y", "-ss", f"{T0 + at:.3f}", "-i", TERM, "-ss", f"{a:.3f}", "-t", f"{dur:.3f}", "-i", base,
+         "-filter_complex", fc, "-map", "[v]", "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-r", str(FPS), out])
+    return out
+def term_only(label, at, f0):
+    a, b = slot[label]; dur = (b - a) * (1 - f0); out = f"{W}/term-{label.replace(' ', '_')}.mp4"
+    run(["ffmpeg", "-v", "error", "-y", "-ss", f"{T0 + at:.3f}", "-i", TERM, "-filter_complex",
+         f"color=c={PAPER}:s=1920x1080:r={FPS}:d={dur:.3f}[bg];[0:v]fps={FPS},{TCROP},scale=-2:880,tpad=stop_mode=clone:stop_duration=90,trim=0:{dur:.3f},"
+         f"setpts=PTS-STARTPTS,pad=iw+4:ih+4:2:2:color={INK}[t];[bg][t]overlay=(1920-w)/2:130[y];[y]{label_txt('The seller agent’s terminal reads the plan’s terms from the chain', 390, 70)},format=yuv420p[v]",
+         "-map", "[v]", "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-r", str(FPS), out])
+    return out
+# cast times (the player's compressed cast): book open 6.0, first post 8.1, decision 10.8, sale tx 12.6, revert 16.6, settle 24.5
 INSERTS = [
-    ["Cold open", CLIP_OFFER, [(57.5, 60.0, "B"), (62.0, 67.0, "W"), (70.0, 73.0, "B")], "Outside buyer 0x5A0C…415d posts its offer in MetaMask.", 1.0],
-    ["Plan card", f"{W}/card-plan.png", None, "The plan's terms, as deployed: plan 0xB498…9794 on Base Sepolia.", 1.0],
-    ["Offers", f"{W}/card-offer.png", None, "Posted on chain by outside buyer 0x5A0C…415d: 0.001 ETH, max 0.115 per 1M.", 1.0],
-    ["Bids", CLIP_BID, [(264.0, 266.0, "B"), (269.0, 271.5, "W"), (275.0, 276.8, "B")], "Outside buyer 0x5A0C…415d bids 0.001 ETH in the auction.", 0.7],
-    ["Close", f"{W}/card-close.png", None, None, 1.0],
+    ["Intro problem", TERM, "pip", None, 0.0, 1.0], ["Intro idea", TERM, "pip", None, 0.0, 1.0], ["Intro how", TERM, "pip", None, 0.0, 1.0],
+    ["Cold open", CLIP_OFFER, [(57.5, 60.0, "B"), (62.0, 67.0, "W"), (70.0, 73.0, "B")], "Buyer 0x5A0C…415d posts its offer in MetaMask.", 0.0, 1.0],
+    ["Plan card", f"{W}/card-plan.png", "card", "The plan’s terms, as deployed: plan 0xB498…9794 on Base Sepolia.", 0.0, None],
+    ["Plan card", None, "full", None, None, 1.0],
+    ["Offers", split("Offers", 5.6, 2.6, "The plan contract’s events on Blockscout"), "full", "Posted on chain by buyer 0x5A0C…415d: 0.001 ETH, max 0.115 per 1M.", 0.0, 1.0],
+    ["Bids", CLIP_BID, [(264.0, 266.0, "B"), (269.0, 271.5, "W"), (275.0, 276.8, "B")], "Buyer 0x5A0C…415d bids 0.001 ETH in the auction.", 0.0, 0.7],
+    ["Sale", split("Sale", 10.4, 2.6, "The sale transaction on Blockscout"), "full", None, 0.0, 1.0],
+    ["Settled", split("Settled", 23.2, 1.8, "The settle transaction on Blockscout"), "full", None, 0.0, 1.0],
+    ["Refused", split("Refused", 14.9, 2.2, "The refused transaction on Blockscout"), "full", None, 0.0, 1.0],
+    ["Close", f"{W}/card-close.png", "card", None, 0.0, 1.0],
 ]
-PAPER = "0xf3efe4"
+# the plan card holds 5.5 s, then the terminal reads the same terms from the chain
+pa, pb = slot["Plan card"]; f_card = min(1.0, 5.5 / (pb - pa))
+INSERTS[4][5] = f_card; INSERTS[5][1] = term_only("Plan card", 0.0, f_card); INSERTS[5][4] = f_card
 def cap(txt):  # lower-left, sentence case, ink on paper
     t = txt.replace("\\", "\\\\").replace(":", "\\:").replace("'", "’").replace(",", "\\,")
-    return f",drawbox=x=60:y=1000:w={min(1800, 40 + 13 * len(txt))}:h=52:color={PAPER}:t=fill,drawtext=fontfile='{FONT}':text='{t}':x=80:y=1013:fontsize=26:fontcolor=0x1b1a17"
+    return f",drawbox=x=60:y=1000:w={min(1800, 40 + 13 * len(txt))}:h=52:color={PAPER}:t=fill,drawtext=fontfile='{FONT}':text='{t}':x=80:y=1013:fontsize=26:fontcolor={INK}"
 args = ["ffmpeg", "-v", "error", "-y", "-i", base]
 fl, last, k = [], "0:v", 1
-for label, src, segs, caption, frac in INSERTS:
+for label, src, segs, caption, f0, f1 in INSERTS:
     if label not in slot: continue
-    a, b = slot[label]; dur = (b - a) * frac
-    if segs is None:
+    a0, b0 = slot[label]; a = a0 + (b0 - a0) * f0; dur = (b0 - a0) * (f1 - f0)
+    c = cap(caption) if caption else ""
+    if segs == "card":
         args += ["-loop", "1", "-t", f"{dur:.3f}", "-i", src]
-        fl.append(f"[{k}:v]fps={FPS},scale=1920:1080,format=yuv420p{cap(caption) if caption else ''},setpts=PTS-STARTPTS+{a:.3f}/TB[i{k}]")
+        fl.append(f"[{k}:v]fps={FPS},scale=1920:1080,format=yuv420p{c},setpts=PTS-STARTPTS+{a:.3f}/TB[i{k}]"); pos = "0:0"
+    elif segs == "full":
+        args += ["-i", src]
+        fl.append(f"[{k}:v]fps={FPS},trim=0:{dur:.3f},setpts=PTS-STARTPTS,format=yuv420p{c},setpts=PTS-STARTPTS+{a:.3f}/TB[i{k}]"); pos = "0:0"
+    elif segs == "pip":  # the seller's terminal streaming in a corner while the site plays
+        args += ["-stream_loop", "-1", "-ss", f"{T0 + 0.5 + (a - slot['Intro problem'][0]):.3f}", "-i", src]
+        fl.append(f"[{k}:v]fps={FPS},{TCROP},scale=600:-2,pad=iw+4:ih+4:2:2:color={INK},trim=0:{dur:.3f},setpts=PTS-STARTPTS+{a:.3f}/TB[i{k}]"); pos = "1280:560"
     else:
         args += ["-i", src]
-        parts = "".join(f"[{k}:v]trim={s0}:{e0},setpts=PTS-STARTPTS,fps={FPS},{CROP[c]},scale=1800:920:force_original_aspect_ratio=decrease,"
-                        f"pad=iw+4:ih+4:2:2:color=0x1b1a17,pad=1920:1080:(1920-iw)/2:40:color={PAPER},setsar=1[s{k}_{j}];" for j, (s0, e0, c) in enumerate(segs))
+        parts = "".join(f"[{k}:v]trim={s0}:{e0},setpts=PTS-STARTPTS,fps={FPS},{CROP[cr]},scale=1800:920:force_original_aspect_ratio=decrease,"
+                        f"pad=iw+4:ih+4:2:2:color={INK},pad=1920:1080:(1920-iw)/2:40:color={PAPER},setsar=1[s{k}_{j}];" for j, (s0, e0, cr) in enumerate(segs))
         fl.append(parts + "".join(f"[s{k}_{j}]" for j in range(len(segs))) + f"concat=n={len(segs)}:v=1:a=0,"
-                  f"tpad=stop_mode=clone:stop_duration=30,trim=0:{dur:.3f},format=yuv420p{cap(caption)},setpts=PTS-STARTPTS+{a:.3f}/TB[i{k}]")
-    fl.append(f"[{last}][i{k}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{a + dur - 0.001:.3f})'[o{k}]")
+                  f"tpad=stop_mode=clone:stop_duration=30,trim=0:{dur:.3f},format=yuv420p{c},setpts=PTS-STARTPTS+{a:.3f}/TB[i{k}]"); pos = "0:0"
+    fl.append(f"[{last}][i{k}]overlay={pos}:eof_action=pass:enable='between(t,{a:.3f},{a + dur - 0.001:.3f})'[o{k}]")
     last, k = f"o{k}", k + 1
 video = f"{W}/video.mp4"
 run(args + ["-filter_complex", ";".join(fl), "-map", f"[{last}]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-r", str(FPS),

@@ -13,7 +13,7 @@
  ],
  [
   "Cold open",
-  "Here it is live on Base Sepolia today. An outside buyer signs an offer to buy the founder's tokens, calling the plan contract's post function on Blockscout."
+  "Here it is live on Base Sepolia. A buyer signs an offer to buy the founder's tokens, calling the plan contract's post function on Blockscout."
  ],
  [
   "Plan card",
@@ -29,7 +29,7 @@
  ],
  [
   "Offers",
-  "Two outside-buyer wallets post offers: zero point zero zero one eth each, at up to zero point one one five and zero point one one two eth per million tokens."
+  "Two buyers post offers: zero point zero zero one eth each, at up to zero point one one five and zero point one one two eth per million tokens. Each post is a transaction on the plan contract."
  ],
  [
   "Team wallets",
@@ -41,11 +41,11 @@
  ],
  [
   "Labels",
-  "Then it reads every wallet on chain: who funded it and what it holds. The desk checked the outside buyers' funding, found no founder money, and saw they hold what they offer: credible. All three team wallets were funded by the founder or the team account: discounted, so they can't move the price."
+  "Then it reads every wallet on chain: who funded it and what it holds. The desk checked the two buyers' funding, found no founder money, and saw they hold what they offer: credible. All three team wallets were funded by the founder or the team account: discounted, so they can't move the price."
  ],
  [
   "Decision",
-  "So the model aimed the sale at the outside buyer: a five thousand block auction with a floor of zero point one one three eth per million tokens. That is one point four two times the limit and thirteen percent above what a swap would net. The fixed rules alone would have swapped."
+  "So the model aimed the auction at them: five thousand blocks, with a floor of zero point one one three eth per million tokens. That is one point four two times the limit and thirteen percent above what a swap would net. The fixed rules alone would have swapped."
  ],
  [
   "Sale",
@@ -53,11 +53,11 @@
  ],
  [
   "Bids",
-  "Both outside-buyer wallets bid in it, zero point zero zero one eth each, one tick and two ticks over the floor. Both bids are on chain."
+  "Both buyers bid in it, zero point zero zero one eth each, one tick and two ticks over the floor. Both bids are on chain."
  ],
  [
   "Settled",
-  "When the auction ended, the agent settled it by itself, after the halt, as the contract allows: all one thousand tokens sold for zero point zero zero zero one one five eth, fifteen percent more than the swap would have netted. The outside buyers can now claim their tokens."
+  "When the auction ended, the agent settled it by itself, after the halt, as the contract allows: all one thousand tokens sold for zero point zero zero zero one one five eth, fifteen percent more than the swap would have netted. The two buyers can now claim their tokens."
  ],
  [
   "Halt",
