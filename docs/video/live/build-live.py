@@ -2,13 +2,15 @@
 
 WORK holds rec/ (record-live.mjs: frames, cues, pauses), voice/NN.mp3 (one per line of lines-live.json, Twisha's clone),
 card-plan.png and card-close.png. The outside buyer's signing clips are read in place from ~/Downloads (CLIP_OFFER, CLIP_BID).
-Each line gets a slot of LEAD + voice + GAP; the slot plays its scene from the take (edit.plan: pauses cut, never sped up,
+Each line gets a slot of LEAD + voice + GAP (0.15 s between lines, no silent stretches); the slot plays its scene from the take (edit.plan: pauses cut, never sped up,
 last frame held if short). Cards and clips cover their slots as full-frame inserts with a lower-left sentence-case caption.
 Writes docs/public-plan-live-demo.mp4, a 720p copy under 10 MB, and WORK/timeline.json."""
 import bisect, glob, json, os, re, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-from edit import FPS, LEAD, GAP, TAIL, plan, render_video, duration
+import edit
+from edit import FPS, plan, render_video, duration
+edit.LEAD, edit.GAP, edit.TAIL = LEAD, GAP, TAIL = 0.05, 0.10, 0.6; edit.MIN_GAP, edit.MIN_TAIL = 0.10, 0.6  # narration back to back: 0.15 s between lines
 
 W = os.path.abspath(sys.argv[1]); REC = f"{W}/rec"
 OUT = os.path.normpath(os.path.join(HERE, "..", "..", "public-plan-live-demo.mp4"))
@@ -43,7 +45,8 @@ for i in range(len(lines)):
          "-af", "silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse", c])
     clips.append(c); speech.append(duration(c))
 natural = sum(LEAD + s for s in speech) + GAP * (len(lines) - 1) + TAIL
-target = min(239.0, natural)
+target = natural + 0.01  # float slack so gaps() never has to shrink
+assert 210 <= natural <= 235, f"voice runs {natural:.1f} s; the cut must be 3:30 to 3:55"
 ops, starts, total = plan([t for t, _ in cues], pauses, end, speech, target)
 base = f"{W}/base.mp4"
 render_video(master, ops, base, total)

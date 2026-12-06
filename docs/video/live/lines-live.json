@@ -1,31 +1,31 @@
 [
  [
   "Intro problem",
-  "When a token falls, holders blame the team. And a team that does sell can't prove the sale was planned, so holders can't tell a planned sale from a dump."
+  "When a token falls, holders blame the team. A team that does sell can't prove the sale was planned, so holders can't tell a planned sale from a dump, and nobody can check what an insider will do next."
  ],
  [
   "Intro idea",
-  "Public companies solved this with the ten b five one plan: insiders fix their selling schedule in advance, and changes wait out a cooling-off period. Public Plan is that plan for tokens. The founder fixes the tranche size, the interval and the limit price once."
+  "Public companies solved this with the ten b five one plan: insiders fix their selling schedule in advance, and any change waits out a cooling-off period. Public Plan is that plan for tokens. The founder fixes the tranche size, the interval between tranches and the lowest price once, and from then on anyone can read them on chain."
  ],
  [
   "Intro how",
-  "The tokens sit in a Bloxchain account the founder can't sell from outside the plan, and plan changes wait out a public time lock. An AI sales desk sells each tranche on Uniswap, by swap or auction, reading a public order book on chain and explaining every choice on chain."
+  "The tokens sit in a Bloxchain account whose only broadcaster is the plan, so the founder can't sell from outside it, and plan changes wait out a public time lock. An AI sales desk sells each tranche on Uniswap, by swap or by auction. It reads a public order book on chain, checks who is asking, and explains every choice on chain."
  ],
  [
   "Cold open",
-  "Here it is live on Base Sepolia today. An outside buyer signs an offer to buy the founder's tokens."
+  "Here it is live on Base Sepolia today. An outside buyer signs an offer to buy the founder's tokens, calling the plan contract's post function on Blockscout."
  ],
  [
   "Plan card",
-  "The founder filed this sale plan on chain in advance: three tranches of one thousand tokens, at least one hundred and fifty seconds apart, never below the limit price, with an emergency stop."
+  "The founder filed this sale plan on chain in advance: three tranches of one thousand tokens each, at least one hundred and fifty seconds apart, never below the limit price, with an emergency stop that only the owner or the recovery role can pull."
  ],
  [
   "Fixed plan",
-  "Our seller agent reads those terms straight from the chain. It chooses how to sell, but it can't change any of them."
+  "Our seller agent reads those terms straight from the chain. It chooses how to sell each tranche, by swap or by auction and at what floor, but it can't change the size, the timing or the limit. The contract checks every one."
  ],
  [
   "Book opens",
-  "When a tranche is due, the agent opens a public order book on the plan contract. That open is a real transaction."
+  "When a tranche is due, the agent opens a public order book on the plan contract. That open is a real transaction, and the book stays open for four minutes."
  ],
  [
   "Offers",
@@ -33,42 +33,42 @@
  ],
  [
   "Team wallets",
-  "Three of our own team test wallets offer too, lower, and every one of their posts says it's a team wallet."
+  "Three of our own team test wallets offer too, at lower prices, and every one of their posts says in its text that it's a team wallet."
  ],
  [
   "Questions",
-  "The desk questions the book in public. It asked eight questions, six of them to one wallet, more than its one-per-poster instruction allows. The only answer came after the decision."
+  "The desk questions the book in public, on chain. It asked eight questions, six of them to one wallet, more than its one-per-poster instruction allows. The only answer arrived after the decision, so it changed nothing."
  ],
  [
   "Labels",
-  "Then it reads every wallet on chain. The desk checked the outside buyers' funding, found no founder money, and saw they hold what they offer: credible. All three team wallets were funded by the founder or the team account: discounted, so they can't move the price."
+  "Then it reads every wallet on chain: who funded it and what it holds. The desk checked the outside buyers' funding, found no founder money, and saw they hold what they offer: credible. All three team wallets were funded by the founder or the team account: discounted, so they can't move the price."
  ],
  [
   "Decision",
-  "So the model aimed the sale at the outside buyer: a five thousand block auction with a floor of zero point one one three, one point four two times the limit and thirteen percent above what a swap would net. The fixed rules would have swapped."
+  "So the model aimed the sale at the outside buyer: a five thousand block auction with a floor of zero point one one three eth per million tokens. That is one point four two times the limit and thirteen percent above what a swap would net. The fixed rules alone would have swapped."
  ],
  [
   "Sale",
-  "Here's the sale on Blockscout: the plan contract itself moved the tranche into a Uniswap continuous clearing auction."
+  "Here's the sale on Blockscout: the plan contract itself moved the tranche of one thousand tokens into a Uniswap continuous clearing auction."
  ],
  [
   "Bids",
-  "Both outside-buyer wallets bid in it, zero point zero zero one eth each, one tick and two ticks over the floor."
+  "Both outside-buyer wallets bid in it, zero point zero zero one eth each, one tick and two ticks over the floor. Both bids are on chain."
  ],
  [
   "Settled",
-  "When the auction ended, the agent settled it by itself, after the halt, as the contract allows: all one thousand tokens sold for zero point zero zero zero one one five eth, fifteen percent more than the swap would have netted."
+  "When the auction ended, the agent settled it by itself, after the halt, as the contract allows: all one thousand tokens sold for zero point zero zero zero one one five eth, fifteen percent more than the swap would have netted. The outside buyers can now claim their tokens."
  ],
  [
   "Halt",
-  "Now the founder pulls the emergency brake: halt. One call from the account's owner."
+  "Now the founder pulls the emergency brake: halt. One call from the account's owner, and it can't be undone."
  ],
  [
   "Refused",
-  "The agent's next tranche fails before it can even be sent. Pushed through anyway with the agent's valid signature, the contract reverts: halted. No key, no model and no operator can sell past it."
+  "The agent's next tranche fails before it can even be sent. Pushed through anyway with the agent's valid signature, the contract reverts: halted. No key, no model and no operator can sell past it, and the refusal is on chain for anyone to check."
  ],
  [
   "Close",
-  "Public Plan: insiders sell on a schedule everyone can see, and the chain holds them to it."
+  "Public Plan: insiders sell on a schedule everyone can see, the agent bargains in public, and the chain holds them to it."
  ]
 ]
