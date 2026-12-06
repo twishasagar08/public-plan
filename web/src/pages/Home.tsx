@@ -57,6 +57,8 @@ export default function Home() {
   const raised = d ? d.sales.reduce((s, x) => s + BigInt(x.proceeds ?? "0"), 0n) : 0n;
   const now = useClock(d);
   const due = d ? d.nextAt - now : 0;
+  // a saved read whose next tranche time has passed may predate a sale: say so until the live read lands
+  const refreshing = d?.source === "snapshot" && d.loading && due <= 0;
   return (
     <div className="home">
       <div className="vault-wrap">{n && <Suspense fallback={null}><Vault onHud={setHud} n={n} /></Suspense>}</div>
@@ -84,7 +86,7 @@ export default function Home() {
             <span className={`chip ${d.source}`}><span className="dot" />{d.testnet ? (d.source === "live" ? "live · Base Sepolia testnet" : d.source === "recorded" ? "recorded · first Base Sepolia plan" : `saved read, ${d.readAt ? when(d.readAt) : "time unknown"} · Base Sepolia testnet`) : d.source === "live" ? (d.fork ? "live on a fork" : "live on Base") : "recorded fork run"}</span>
             <div className="row"><span>Tranches sold</span><b>{d.sold}<small>/{d.tranches}</small></b></div>
             <div className="row"><span>ETH raised</span><b className="mint">{eth(raised, 4)}</b></div>
-            <div className="row"><span>Next tranche</span><b className={`brass ${nextWords(d, now)?.includes("waiting") ? "late" : ""}`}>{nextWords(d, now, true) ?? duration(due)}</b></div>
+            <div className="row"><span>Next tranche</span><b className={`brass ${nextWords(d, now)?.includes("waiting") ? "late" : ""}`}>{refreshing ? "refreshing…" : nextWords(d, now, true) ?? duration(due)}</b></div>
             {nextWords(d, now)?.includes("waiting") && <div className="row late"><span>waiting for the agent (runs on the team's laptop)</span></div>}
           </aside>
         )}
