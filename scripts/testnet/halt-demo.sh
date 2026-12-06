@@ -7,6 +7,7 @@
 #   notowner the side agent key calls halt(): refused, OffPlan("only the owner or recovery")
 # Run in order: setup plan sell halt refuse notowner summary
 # Env: RPC; TEST_PK (the founder) and SIDE_{AGENT,REVIEWER,SETUP}_PK, SIDE_RECOVERY_ADDR (~/projects/.cache/keys/pp-side.env).
+# PLAN_INTERVAL (default 60 s) and START (unix time of the first tranche, default now) shape the plan.
 # Reuses the first side demo's test token and Uniswap v3 pool. SIDE_NAME (default base-sepolia-halt), OUT_DIR as in side-demo.sh.
 set -e
 setopt pipefail
@@ -138,13 +139,13 @@ plan)
     "($token,$W,$TRANCHE,3000,0)" --rpc-url $R | head -1 | cut -d' ' -f1)
   limit=$(python3 -c "print(int($q) * 80 // 100 // 1000)")
   section "The plan, with halt()"
-  o=$(SIDE_ACCOUNT=$account SIDE_TOKEN=$token TRANCHE_MAX=$TRANCHE TRANCHES=3 INTERVAL_SEC=60 MIN_PRICE_WAD=$limit fs "plan()")
+  o=$(SIDE_ACCOUNT=$account SIDE_TOKEN=$token TRANCHE_MAX=$TRANCHE TRANCHES=3 INTERVAL_SEC=${PLAN_INTERVAL:-60} MIN_PRICE_WAD=$limit fs "plan()")
   plan=$(echo "$o" | awk '$1=="plan"{print $2}') ad=$(echo "$o" | awk '/adoption txId/{print $NF}')
   [[ -n $plan && -n $ad ]] || { echo "plan step failed"; exit 1; }
   plan=$(cast to-check-sum-address $plan)
   put plan=$plan adoptionTx=$ad minPriceWad=$limit
   bnote SideDemo.s.sol/plan "roleConfigPlanAgent|role config: PLAN_AGENT for the side agent key (sign one-shot token transfers, which only the plan can relay once adopted)" \
-    "planDeployed|side-3 PublicPlan $plan deployed from the current contracts/src/PublicPlan.sol (with halt()): 3 tranches of 1,000 tokens, at least 60 s apart, limit $(python3 -c "print($limit/1e12)") ETH per 1M (80% of spot)" \
+    "planDeployed|side-3 PublicPlan $plan deployed from the current contracts/src/PublicPlan.sol (with halt()): 3 tranches of 1,000 tokens, at least ${PLAN_INTERVAL:-60} s apart${START:+, the first not before $START}, limit $(python3 -c "print($limit/1e12)") ETH per 1M (80% of spot)" \
     "adoptionRequested|adoption requested (txId $ad)"
   SIDE_ACCOUNT=$account SIDE_TOKEN=$token SIDE_PLAN=$plan fs "adopt(uint256)" $ad | grep -E "adopted"
   bnote SideDemo.s.sol/adopt "planAdopted|plan adopted as the side-3 account's only broadcaster: the owner signs the meta-approval and the setup key relays it (the immediate meta-tx path)"

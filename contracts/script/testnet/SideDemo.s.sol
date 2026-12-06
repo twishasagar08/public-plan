@@ -307,7 +307,7 @@ contract SideDemo is Script, PlanSetup {
                 weth: BaseSepolia.WETH,
                 swapRouter: BaseSepolia.SWAP_ROUTER,
                 ccaFactory: BaseSepolia.CCA_FACTORY,
-                start: uint64(block.timestamp),
+                start: uint64(vm.envOr("START", block.timestamp)), // START: first tranche not before this time
                 interval: uint32(vm.envUint("INTERVAL_SEC")),
                 tranches: uint16(vm.envUint("TRANCHES")),
                 trancheMax: uint128(trancheMax),
