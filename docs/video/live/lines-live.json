@@ -1,0 +1,18 @@
+[
+ ["Hook", "This is our seller agent deciding, live on Base Sepolia, how to sell a founder's tokens: {VENUE}, and its reason is written on chain for every holder to read."],
+ ["Problem", "When insiders sell, holders find out from the chart. Public Plan is the ten b five one plan for crypto: the founder commits to the sale in advance, and a contract holds them to it."],
+ ["Fixed plan", "Here is the founder's plan, read straight from the chain: three tranches of one thousand tokens, one every one hundred and fifty seconds, never below the limit price. The agent can't change any of it."],
+ ["Book opens", "When a tranche comes due, the agent opens a public order book on the plan contract. That open is a real transaction."],
+ ["Faucet wallets", "Two faucet-funded wallets with no on-chain link to the team post offers. A teammate signs them for this demo, so we don't call them independent; the desk has to judge them from the chain alone."],
+ ["Team wallets", "Our own team test wallets bid too, and every post says so."],
+ ["Questions", "The desk asks its questions in public, on the same book, where anyone can check the answers."],
+ ["Labels", "Then it reads every wallet on chain: what it holds, and who funded it. The faucet wallets show no founder link, so they can count. The team wallets trace back to us, so they can't lift the price."],
+ ["Decision", "The model picks the venue. The plan's code bounds it: no floor under the limit, nothing a founder-funded wallet could justify."],
+ ["Sale", "And here is the sale on Blockscout: the plan contract sells the tranche itself, with the agent's reason in the event."],
+ ["Bids", "The faucet wallets bid in the Uniswap continuous clearing auction, on chain, like any buyer."],
+ ["Halt", "Now the founder pulls the emergency brake: halt. One call from the account's owner."],
+ ["Refused", "The next tranche, signed by the agent's own key, is refused by the contract: plan halted. No key, no model and no operator can sell past it."],
+ ["History", "This isn't a one-off. Our earlier live plan sold all six of its tranches through the same agent, with team test wallets labelled as team."],
+ ["V4 hook", "And a Uniswap v four hook makes the pool itself refuse the insider's off-plan sells."],
+ ["Close", "Public Plan: insiders sell on a schedule everyone can see, and the chain keeps them to it."]
+]
