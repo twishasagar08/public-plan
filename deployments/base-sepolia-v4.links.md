@@ -18,7 +18,7 @@ relayer, trade as an ordinary trader's; sales in any other pool or venue (v3, an
 hook; it does not update the plan's own state (sold, nextAt, remaining), so the timing shown is the hook's own
 interval clock. The plan's design closes the wallet gap upstream (the account's tokens leave only through the plan,
 its only broadcaster), but this PublicPlan has no v4 sell path yet and is not adopted: the plan side in this demo is
-the founder key acting as the plan's agent, operator-run.
+the founder key acting as the plan's agent, operator-run (one sale, at the end, sized by the model).
 
 Uniswap v4 addresses from docs.uniswap.org (v4 deployments, Base Sepolia): PoolManager
 0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408, PoolSwapTest 0x8B5bcC363ddE2614281aD875bad385E0A785D3B9, PoolModifyLiquidityTest
