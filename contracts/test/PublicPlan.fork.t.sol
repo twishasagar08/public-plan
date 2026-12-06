@@ -886,6 +886,67 @@ contract PublicPlanForkTest is Test, PlanSetup {
         p.sellBySwap(m, 3000, 0, "");
     }
 
+    /// An over-subscribed auction: three bidders bring 3x the tranche's value at the floor, each at a max price far
+    /// above it, so the clearing price rises and the whole tranche sells. The account gets at least tranche x floor
+    /// (here about 3x that) and the plan keeps nothing. "Nothing unsold" is to the CCA's rounding: on this fork it
+    /// sweeps back 913 wei of the 250,000e18-wei tranche (under a billionth of a token), and settle credits exactly
+    /// that to the plan's total, nothing more.
+    function test_oversubscribedAuctionSellsOut() public {
+        uint256 floorWad = 1.1e9; // 1.1x the limit
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        address auction = plan.sellByAuction(m, BLOCKS, floorWad, "demand above the tranche");
+        (uint256 floor, uint256 tick) = _grid(floorWad);
+        vm.roll(vm.getBlockNumber() + 1);
+
+        uint256 atFloor = TRANCHE * floorWad / 1e18; // the tranche's value at the floor, in wei
+        address[3] memory who = [makeAddr("over one"), makeAddr("over two"), makeAddr("over three")];
+        uint256[3] memory ids;
+        uint256 demand;
+        for (uint256 j; j < 3; ++j) {
+            uint256 value = atFloor * (8 + j) / 9; // 0.89x, 1x and 1.11x the value at the floor: 3x in all
+            vm.deal(who[j], value);
+            vm.prank(who[j]);
+            ids[j] = ICCABid(auction).submitBid{ value: value }(floor + tick * (600 + 100 * j), uint128(value), who[j], "");
+            demand += value;
+        }
+        assertGt(demand, 2 * atFloor, "demand is above 2x the tranche at the floor");
+
+        vm.roll(vm.getBlockNumber() + BLOCKS + 1);
+        ICCABid(auction).checkpoint();
+        uint256 ethBefore = address(account).balance;
+        uint256 tokBefore = IERC20(DEGEN).balanceOf(address(account));
+        uint256 remainingBefore = plan.remaining();
+        vm.recordLogs();
+        plan.settle(auction);
+
+        uint256 unsold;
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter == address(plan) && logs[i].topics[0] == PublicPlan.AuctionSettled.selector) {
+                (, unsold) = abi.decode(logs[i].data, (uint256, uint256));
+            }
+        }
+        uint256 raised = address(account).balance - ethBefore;
+        assertLe(unsold, 1e6, "sold out: AuctionSettled reports only CCA rounding dust unsold (at most 1e6 wei)");
+        assertEq(IERC20(DEGEN).balanceOf(address(account)) - tokBefore, unsold, "only that dust came back to the account");
+        assertEq(plan.remaining(), remainingBefore + unsold, "settle moved the plan's total by that dust only");
+        assertGe(raised, TRANCHE * floorWad / 1e18, "account ETH >= tranche x floor");
+        assertEq(IERC20(DEGEN).balanceOf(address(plan)), 0, "plan holds no tokens");
+        assertEq(address(plan).balance, 0, "plan holds no ETH");
+
+        uint256 got;
+        for (uint256 j; j < 3; ++j) {
+            ICCABid(auction).exitBid(ids[j]);
+            ICCABid(auction).claimTokens(ids[j]);
+            got += IERC20(DEGEN).balanceOf(who[j]);
+        }
+        assertApproxEqAbs(got + unsold, TRANCHE, 10, "the bidders got the whole tranche (CCA rounding dust aside)");
+        assertGe(raised * 1e18, got * plan.minPriceWad(), "proceeds >= tokens sold x limit, to the wei");
+        emit log_named_uint("auction ETH to account (wei)", raised);
+        emit log_named_uint("tranche value at the floor (wei)", atFloor);
+    }
+
     /// An auction nobody bids on still settles: every token goes back to the account and back into the plan's total.
     function test_noBidAuctionSettles() public {
         uint256 before = IERC20(DEGEN).balanceOf(address(account));
@@ -992,10 +1053,13 @@ contract PublicPlanForkTest is Test, PlanSetup {
         uint256 dust; // tokens left inside settled auctions after every bidder claimed (CCA rounding)
         uint256 auctions;
         uint256 bids;
+        uint256 oversold; // auctions that sold out
+        uint256 maxBack; // the most token wei a sold-out auction returned (CCA rounding)
     }
 
-    /// Four tranches, two swaps (0.3% or 1% pool) and two auctions (floor at or above the limit, one or two bids),
-    /// sizes and order from `seed`, with refused off-plan moves after each. After every step: tokens in the account
+    /// Four tranches, two swaps (0.3% or 1% pool) and two auctions (floor at or above the limit, one or two bids;
+    /// about one auction in four over-subscribed and sold out), sizes and order from `seed`, with refused off-plan moves
+    /// after each. After every step: tokens in the account
     /// + tokens buyers got + CCA dust == the starting balance; the plan, agent and owner hold none; and proceeds >=
     /// tokens sold * limit price, to the wei (the CCA rounds its sweep down by under a wei; the plan's one part per
     /// million floor margin covers it, see test_ccaRoundingAtTheLimit). The per-auction check in _auctionStep is the
@@ -1009,7 +1073,9 @@ contract PublicPlanForkTest is Test, PlanSetup {
             sold: 0,
             dust: 0,
             auctions: 0,
-            bids: 0
+            bids: 0,
+            oversold: 0,
+            maxBack: 0
         });
         for (uint256 i; i < 4; ++i) {
             uint256 r = uint256(keccak256(abi.encode(seed, i)));
@@ -1044,6 +1110,8 @@ contract PublicPlanForkTest is Test, PlanSetup {
         assertLe(b.sold, 4 * TRANCHE, "never more than tranches * trancheMax");
         emit log_named_uint("tokens sold", b.sold);
         emit log_named_uint("auctions", b.auctions);
+        emit log_named_uint("sold-out auctions", b.oversold);
+        emit log_named_uint("most token wei a sold-out auction returned", b.maxBack);
     }
 
     /// Why the plan refuses a sale of `amount` right after a sale: nothing left, more than is left, or not yet due.
@@ -1061,17 +1129,24 @@ contract PublicPlanForkTest is Test, PlanSetup {
         (uint256 floor, uint256 tick) = _grid(floorWad);
         vm.roll(block.number + 1);
 
-        // stay under-subscribed: at most two thirds of the tranche's value at the floor
-        uint256 cap = amount * floorWad / 1e18 / 3;
-        uint256 bidders = 1 + (r >> 200) % 2;
+        // one seed in four over-subscribes: two bidders bring 1.1x-2x the tranche's value at the floor each (2.2x-4x in
+        // all), at max prices 6x-8x the floor, above any clearing price that demand can reach, so the tranche sells out.
+        // The rest stay under-subscribed: at most two thirds of the tranche's value at the floor each.
+        uint256 atFloor = amount * floorWad / 1e18;
+        bool over = (r >> 220) % 4 == 0;
+        uint256 bidders = over ? 2 : 1 + (r >> 200) % 2;
         address[2] memory who = [makeAddr("buyer one"), makeAddr("buyer two")];
         uint256[2] memory ids;
         for (uint256 j; j < bidders; ++j) {
-            uint256 value = bound(uint256(keccak256(abi.encode(r, j))), 1e12, cap);
+            uint256 value = over
+                ? bound(uint256(keccak256(abi.encode(r, j))), atFloor * 11 / 10, atFloor * 2)
+                : bound(uint256(keccak256(abi.encode(r, j))), 1e12, atFloor / 3);
+            uint256 maxPrice = over ? floor + tick * (500 + (r >> (100 + j)) % 200) : floor + tick * (1 + (r >> (100 + j)) % 20);
             vm.deal(who[j], value);
             vm.prank(who[j]);
-            ids[j] = ICCABid(auction).submitBid{ value: value }(floor + tick * (1 + (r >> (100 + j)) % 20), uint128(value), who[j], "");
+            ids[j] = ICCABid(auction).submitBid{ value: value }(maxPrice, uint128(value), who[j], "");
         }
+        uint256 remainingBefore = plan.remaining();
 
         vm.roll(block.number + BLOCKS + 1);
         ICCABid(auction).checkpoint();
@@ -1090,6 +1165,16 @@ contract PublicPlanForkTest is Test, PlanSetup {
         assertGe(raised * 1e18, got * plan.minPriceWad(), "auction proceeds >= tokens sold * limit, to the wei");
         uint256 dust = IERC20(DEGEN).balanceOf(auction);
         assertLe(dust, 10, "only CCA rounding dust stays in the auction");
+        if (over) {
+            // the CCA's own rounding still sweeps back a dust amount of tokens as unsold (913 wei of 250,000e18 in
+            // test_oversubscribedAuctionSellsOut); settle credits exactly that back, nothing more
+            uint256 back = plan.remaining() - remainingBefore;
+            assertLe(back, 1e6, "sold out: at most CCA rounding dust (1e6 wei, a millionth of a millionth of a token) came back");
+            if (back > b.maxBack) b.maxBack = back;
+            assertGe(raised, atFloor, "sold out: account ETH >= tranche x floor");
+            assertApproxEqAbs(got + back, amount, 10, "sold out: the bidders got the tranche less that dust");
+            b.oversold += 1;
+        }
         b.dust += dust;
         b.auctions += 1;
         b.bids += bidders;
