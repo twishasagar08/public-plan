@@ -192,3 +192,9 @@
   .mvr td.mint { white-space: normal; }
 }
 .stats b.late { font-size: 1.4rem; line-height: 1.25; }
+
+.desk-steps { margin: 0.5rem 0 1rem; }
+.desk-steps summary { cursor: pointer; }
+.desk-steps ol { margin: 0.5rem 0 0; padding-left: 1.25rem; display: grid; gap: 0.4rem; }
+.desk-steps code { word-break: break-word; font-size: 0.8em; }
+.desk-steps .refused { color: var(--warn, #e07a5f); }

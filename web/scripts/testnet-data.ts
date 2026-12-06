@@ -26,7 +26,8 @@ export type TxLink = { label: string; hash: Hex; kind: "allowed" | "refused" | "
 export type Testnet = { source: string; chainId: number; deployment: Record<string, string | number>; addresses: { name: string; address: Address }[]; txs: TxLink[] };
 /** What the agent's own record (deployments/<name>.agent.json, written by agent/src/cli.ts) adds to each sale for the
  *  Plan page's model-vs-rules table: who decided, and the whole-tranche swap quote the agent had when it decided. */
-export type AgentNote = { tranche: number; by: string; path?: string; swapWei?: string };
+export type AgentStep = { reply: string; action?: unknown; error?: string };
+export type AgentNote = { tranche: number; by: string; path?: string; swapWei?: string; steps?: AgentStep[] };
 export type PlanEntry = { deployment: string; snapshot: string | null; books: string; rounding: "up" | "1wei"; plan: string; sold?: number; tranches?: number; personas?: Record<string, string>; agent?: AgentNote[] };
 
 /** deployments/<name>.agent.json -> one note per tranche the agent sold; [] when there is no record. */
@@ -34,7 +35,7 @@ function agentNotes(name: string): AgentNote[] {
   const f = new URL(`${name}.agent.json`, SRC);
   if (!existsSync(f)) return [];
   type Rec = {
-    decisions?: { tranche: number; by?: string; path?: string; status?: string; facts?: { quoteOut?: string } }[];
+    decisions?: { tranche: number; by?: string; path?: string; status?: string; facts?: { quoteOut?: string }; steps?: AgentStep[] }[];
     auctions?: { tranche: number; book?: { marketAtDecision?: { swapEth?: number } } }[];
   };
   const rec = JSON.parse(readFileSync(f, "utf8")) as Rec;
@@ -42,7 +43,9 @@ function agentNotes(name: string): AgentNote[] {
     const market = rec.auctions?.find((a) => a.tranche === x.tranche)?.book?.marketAtDecision?.swapEth;
     // the quote in wei where the record has it, else the recorded ETH figure (6 decimals) in wei
     const swapWei = x.facts?.quoteOut ?? (market !== undefined ? String(BigInt(Math.round(market * 1e6)) * 10n ** 12n) : undefined);
-    return { tranche: x.tranche, by: x.by ?? "unknown", ...(x.path ? { path: x.path } : {}), ...(swapWei ? { swapWei } : {}) };
+    return { tranche: x.tranche, by: x.by ?? "unknown", ...(x.path ? { path: x.path } : {}), ...(swapWei ? { swapWei } : {}),
+      // the desk's steps (recorded from tranche 6 on): replies cut short, results left to the books/ transcript
+      ...(x.steps?.length ? { steps: x.steps.map((st) => ({ reply: st.reply.slice(0, 600), action: st.action, ...(st.error ? { error: st.error } : {}) })) } : {}) };
   });
   console.log(`${name}: ${notes.length} agent decisions from deployments/${name}.agent.json`);
   return notes;

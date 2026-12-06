@@ -10,7 +10,7 @@ type Site = { live: Live; recorded: { snapshot: string; date: string }; personas
  *  (the newest), which one is shown as the recorded first plan, and the desk transcripts present under /data/books. */
 /** One note per tranche the agent sold, from deployments/<name>.agent.json: who decided, and the whole-tranche swap
  *  quote it had when it decided. */
-export type AgentNote = { tranche: number; by: string; path?: string; swapWei?: string };
+export type AgentNote = { tranche: number; by: string; path?: string; swapWei?: string; steps?: { reply: string; action?: unknown; error?: string }[] };
 type PlanEntry = { deployment: string; snapshot: string | null; books: string; rounding: "up" | "1wei"; plan: string; sold?: number; tranches?: number; personas?: Record<string, string>; agent?: AgentNote[] };
 export type Plans = { live: string; first: string | null; plans: Record<string, PlanEntry>; bookFiles: string[] };
 

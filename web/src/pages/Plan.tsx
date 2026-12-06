@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Book from "../components/Book";
 import Governed from "../components/Governed";
 import ModelVsRules from "../components/ModelVsRules";
@@ -6,7 +6,7 @@ import { Unlock } from "../components/motion";
 import RunSwitch, { source } from "../components/RunSwitch";
 import { duration, eth, price, short, tokens, when } from "../lib/format";
 import { explorer, finished, limitWords, nextWords, slots, type Change, type PlanData, type Proposed, type Sale } from "../lib/planData";
-import { useClock, useLoadFailed, usePlan } from "../lib/usePlan";
+import { getPlans, useClock, useLoadFailed, usePlan, type AgentNote } from "../lib/usePlan";
 import "./plan.css";
 
 function Link({ d, kind, id, children }: { d: PlanData; kind: "tx" | "address"; id: string; children?: React.ReactNode }) {
@@ -72,6 +72,31 @@ function hms(sec: number) {
   return `${d ? `${d}d ` : ""}${p(h)}h ${p(m)}m ${p(t % 60)}s`;
 }
 
+/** What the model proposed at each step of the desk and what code refused, from the agent's record (when it has steps). */
+function DeskSteps({ d, s }: { d: PlanData; s: Sale }) {
+  const [note, setNote] = useState<AgentNote | undefined>();
+  useEffect(() => {
+    let on = true;
+    getPlans().then((p) => { if (on) setNote(p.plans[d.run ?? ""]?.agent?.filter((n) => n.tranche === s.index + 1 && n.steps?.length).at(-1)); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [d.run, s.index]);
+  if (!note?.steps) return null;
+  return (
+    <details className="desk-steps">
+      <summary className="label">What the model proposed / what code refused ({note.steps.length} steps)</summary>
+      <ol>
+        {note.steps.map((st, i) => (
+          <li key={i}>
+            {st.action !== undefined && <div><span className="label">proposed</span> <code>{JSON.stringify(st.action).slice(0, 300)}</code></div>}
+            {st.error && <div className="refused"><span className="label">refused</span> {st.error}</div>}
+            {st.action === undefined && !st.error && st.reply && <div className="muted small">{st.reply}</div>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function SaleCard({ d, s }: { d: PlanData; s: Sale }) {
   const p = salePrice(s), limit = BigInt(d.minPriceWad);
   const over = p ? Number(p) / Number(limit) : 0;
@@ -91,6 +116,7 @@ function SaleCard({ d, s }: { d: PlanData; s: Sale }) {
             : "the agent's reason, published on-chain with the sale"}
         </cite>
       </blockquote>
+      <DeskSteps d={d} s={s} />
       <dl>
         <div><dt className="label">Offered</dt><dd>{tokens(s.amount)} {d.symbol}</dd></div>
         <div><dt className="label">Received</dt><dd className="mint">{s.proceeds ? `${eth(s.proceeds)} ETH` : "auction running"}</dd></div>
