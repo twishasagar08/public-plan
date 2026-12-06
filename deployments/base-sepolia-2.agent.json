@@ -28,6 +28,33 @@
       "block": 67983635,
       "status": "success",
       "link": "https://sepolia.basescan.org/tx/0x13d400d8f19ced2ac8c5dedbe67a4feaeb500e6f9b4dcd2c4d6a430da4d95dc5"
+    },
+    {
+      "at": "2026-12-06T02:57:00.135Z",
+      "path": "desk",
+      "tranche": 2,
+      "llm": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "by": "model",
+      "venue": "swap",
+      "blocks": 0,
+      "floorWad": "0",
+      "reason": "Swap now. Verified auction demand is too thin or conditional, and the highest useful auction floor still underperforms swap. Keep the tranche schedule and limit intact. | Rules would: swap now.",
+      "operatorKnobs": {
+        "BOOK_SECONDS": "600",
+        "REPLY_SECONDS": "600",
+        "REQUIRE_MODEL": "1",
+        "LLM_CACHE": "off",
+        "LOG_RPC_URL": "https://base-sepolia-rpc.publicnode.com",
+        "LLM_PROVIDER": "openai",
+        "SELLER_PROVIDER": "openai"
+      },
+      "tx": "0xb55f913ad7c86257e0363789314a69bb2b4365d1f6ac9b1a530838a0818425bc",
+      "block": 68019756,
+      "status": "success",
+      "link": "https://sepolia.basescan.org/tx/0xb55f913ad7c86257e0363789314a69bb2b4365d1f6ac9b1a530838a0818425bc"
     }
   ]
 }
