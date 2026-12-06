@@ -1,0 +1,88 @@
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  setup done; account holds 5000000000000000000000
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 9917932
+
+Estimated amount required: 0.000109097252 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/setup-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/setup-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  plan 0x27A3DAC1e8ba0319919a9bEf3542cc705D965943
+  adoption txId 6
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 6027411
+
+Estimated amount required: 0.000066301521 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/plan-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/plan-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  plan adopted; only broadcaster: 0x27A3DAC1e8ba0319919a9bEf3542cc705D965943
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 435126
+
+Estimated amount required: 0.000004786386 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/adopt-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/adopt-latest.json

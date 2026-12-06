@@ -1,0 +1,17 @@
+{
+  "account": "0xd28FC57FD23050dDde3e3fe9c08D60F53aD7e9CE",
+  "adoptionTx": 6,
+  "agent": "0x271AC113564B389f3064dC363661c8Ab8b147C06",
+  "chainId": 84532,
+  "deployBlock": 68144466,
+  "minPriceWad": 79680558483,
+  "owner": "0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc",
+  "plan": "0x27A3DAC1e8ba0319919a9bEf3542cc705D965943",
+  "pool": "0xaDa03F3Bd7FDbBa4b5A8B8dc7D3f81C405F24Abe",
+  "recovery": "0x7D096FD1674A00dbCf91b5d8bBC6BAd19c053bAd",
+  "reviewer": "0x8E37a82A23289440267E389c3d78E4B9D1FAa29a",
+  "setup": "0x544507243b159cace9026245985bcCE63B25540E",
+  "sideDemo": "true",
+  "swap1Proceeds": 99600698103990,
+  "token": "0xb10F89083746e71935af605e62Cd719a14D59027"
+}
