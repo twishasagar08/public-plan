@@ -1,6 +1,6 @@
 # ETHGlobal Agentic Markets: submission text (Public Plan)
 
-Draft for the project form. Fork-run and first-plan numbers come from `docs/runs.md`; second-plan numbers from `deployments/base-sepolia-2.agent.json` and `deployments/base-sepolia-2.links.md` (state as of 6 Dec 2026 03:23 UTC; later tranches are appended there by the agent).
+Draft for the project form. Fork-run and first-plan numbers come from `docs/runs.md`; second-plan numbers from `deployments/base-sepolia-2.agent.json` and `deployments/base-sepolia-2.links.md` (state as of 6 Dec 2026 05:55 UTC: 3 of 6 tranches sold, all by the agent's swaps; later tranches are appended there by the agent).
 
 **Project name:** Public Plan
 
@@ -35,11 +35,19 @@ venue=swap") as refused (the model labelled it refused too):
 https://sepolia.basescan.org/tx/0x614634bfe78505f5435da31a19fac6447f85dc571d11f5bf686d8476a0883851
 Tranche 1 sold the same way (swap, 0.000987 WETH, 16.6% over the limit):
 https://sepolia.basescan.org/tx/0x13d400d8f19ced2ac8c5dedbe67a4feaeb500e6f9b4dcd2c4d6a430da4d95dc5
+So did tranche 3 (swap after code refused three auction proposals, 0.000949 WETH, 12.1% over the limit):
+https://sepolia.basescan.org/tx/0x861e007c98ff2f6a4170a67be8d6cf3f637dec0124ceff80d7573eac37594eba
 
 Read with care: every buyer and bidder on Base Sepolia is the team's own wallet, funded by the founder. Two model
 labels on chain are ones the code now overrides: tranche 1's VERDICT calls that orders-giving poster "credible" (now
 always refused, commit 06bc889), and tranche 2's calls a wallet holding 0.869x its offer "credible" (now "credible" only
-for a wallet that holds what it offered and was not founder-funded, commit 320ce77). The full account of every run is in docs/runs.md.
+for a wallet that holds what it offered and was not founder-funded, commit 320ce77). Tranche 3's VERDICT calls the demo
+Fund 0x1d4a…0673 "credible" (as tranches 1 and 2's do), though the founder funded it with plain test ETH: tranche 3 sold (04:57 UTC) on a seller
+process started before commit 362abd1, when the check missed plain ETH sends. From tranche 4 the desk reads them through
+Blockscout and flags all three demo buyers as founder-funded:
+https://sepolia.basescan.org/tx/0x74928b044dad34b71eb9916afb942da58e038ded4d7193b39d67e0de7e56ea61
+The live plan's agent has chosen swaps so far, because no verified buyer posted enough for an auction to beat the swap.
+The current contract's CCA path ran on chain in the operator-run side demo below. The full account of every run is in docs/runs.md.
 
 Side demo (operator-run, on a separate Bloxchain account with fresh keys, not the live plan): an agent-filed transfer
 was held by the timelock, the reviewer's direct early approval was refused on chain (BeforeReleaseTime), and the
@@ -47,6 +55,19 @@ reviewer's signed meta-approval settled it. Bloxchain's meta-transaction path sk
 is a reviewer sign-off, not a completed 1-day wait. On the same account a plan from the current PublicPlan.sol sold
 tranche 1 through a Uniswap CCA auction (floor 1.06x the limit), which the team's own bidder wallet bid into; it settled with 0.0006 ETH raised and
 6,686 tokens sold, above tokens sold x limit, and the unsold 3,314 went back to the account. Every transaction is in deployments/base-sepolia-side.links.md.
+
+Side demo 2 (a second side account, not the live plan): the model (OpenAI gpt-5.4-mini) decided twice to sell a tranche
+to a named buyer, the team's own bidder wallet. Both times a fixed sensitive-sale rule in code held the sale: the tranche
+was above 1% of the pool's depth, or the price within 5% of the limit. The side agent key filed each transfer through
+executeWithTimeLock and wrote the model's reason on chain. Case A: the reviewer's direct early approval was refused
+(BeforeReleaseTime), then its meta-approval settled the transfer, skipping the release time by design.
+https://sepolia.basescan.org/tx/0xa443e277e2764aebdc16469d5d74c3fca7952f4f4f6cfa3cbd3742ab5c59baab
+Case B: the reviewer cancelled during the hold (a cancel right the founder granted in one role batch), and the tokens
+stayed in the account.
+https://sepolia.basescan.org/tx/0x74384e2ac2a5631a58867188ba489d27e17a4fc3df52726839895025f939e285
+The operator chose the buyer, the sizes, the thresholds and which case to approve or cancel, and wrote the buyer's
+"offer" into the prompt: that wallet posted no offer on chain and paid nothing. Only the token
+leg runs: no payment. Every transaction is in deployments/base-sepolia-side2.links.md.
 
 After tranche 1 the owner asked the account to unwrap the proceeds. That request waits out the 1-day public timelock (account
 txId 8), and approving it early was refused on chain (BeforeReleaseTime):
@@ -76,14 +97,14 @@ ran 2000-block auctions at the code's floor bound under the funded buyer's poste
 Known limits, stated in the README: the agent key decides timing and venue within the plan's bounds; the plan bounds
 selling but does not force it, and tranches fall due only while the team runs the agent; the limit price is a floor, not
 a market price; after the withdraw timelock the owner chooses where ETH goes (Bloxchain 2.0.0 does not whitelist
-native-transfer recipients); the founder-funding check misses plain ETH sends, which is how the demo wallets were funded;
+native-transfer recipients); the founder-funding check missed plain ETH sends, which is how the demo wallets were funded, until tranche 4 of the live plan (it now reads them through Blockscout);
 every Base Sepolia buyer is a team wallet and the pool is the founder's liquidity; no approve-after-hold has completed on
 chain yet, because the 1-day minimum timelock releases after the deadline (the first is the first plan's plan change,
 txId 5, at 6 Dec 18:50:11 UTC; the approve leg is fork-tested in test_ownerWithdrawsProceedsAfterTheTimelock and
 test_planChangeWaitsForCoolingOff, and both
 pending approvals succeed as eth_calls with the block time set past the release, simulated at 6 Dec 02:14 UTC, not
-executed); the agent's sales do not wait for review (roadmap: a "sensitive sale" rule routed through
-executeWithTimeLock); there is no emergency stop: a stolen agent key could sell the remaining tranches at or above the
+executed); the live plan's sales still go straight through its plan (the sensitive-sale hold runs on side account 2
+only, where the reviewer approved one model-decided sale and cancelled another during its hold); there is no emergency stop: a stolen agent key could sell the remaining tranches at or above the
 limit, about one every 2 hours, until a plan change lands after the 1-day timelock, with proceeds still going to the
 account (planned: a one-way halt() for the owner or recovery key, checked before each tranche transfer); the agent runs
 on the team's laptop, with no hosted runner, so two runners never share one key.

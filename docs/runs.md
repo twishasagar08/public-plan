@@ -144,8 +144,17 @@ The desk record, word for word, is [`base-sepolia-2-t1-r2.json`](../web/public/d
 
 ### Tranche 3 and later
 
-As of 6 Dec 2026 03:23 UTC (read from the chain): 2 sales, 40,000 of 60,000 PPTEST left in the plan's total, tranche 3's
-book open with three offers, three questions and three answers, and tranche 3 due at 1796533020 (04:57:00 UTC). Later
+Tranche 3 sold at 04:57 UTC by a Uniswap swap the agent chose, after code refused three auction proposals (the highest
+useful floor for the demo Fund, 0.09396 per 1M, would sell below the swap's 0.09491): 10,000 PPTEST for
+0.000949120292929511 WETH, 1.121x the limit
+([tx](https://sepolia.basescan.org/tx/0x861e007c98ff2f6a4170a67be8d6cf3f637dec0124ceff80d7573eac37594eba),
+[VERDICT](https://sepolia.basescan.org/tx/0x74928b044dad34b71eb9916afb942da58e038ded4d7193b39d67e0de7e56ea61);
+transcript `web/public/data/books/base-sepolia-2-t2-r2.json`). Its VERDICT publishes the demo Fund as "credible" though
+the founder funded it with plain test ETH: that seller process predated commit `362abd1`, which reads plain ETH sends
+through Blockscout. The seller was restarted with it at 05:01 UTC, during tranche 4's book, and that book's facts flag
+all three demo buyers as founder-funded (`web/public/data/books/base-sepolia-2-t3-r1.json`). As of 6 Dec 2026 05:55 UTC
+(read from the chain): 3 sales, 30,000 of 60,000 PPTEST left in the plan's total, tranche 4 due at 1796540269
+(06:57:49 UTC). Later
 sales are appended to `links.md` and `agent.json` by the agent itself as they happen. They happen only while the team's
 laptop runs the agent; a due tranche that nobody runs simply waits.
 
@@ -210,7 +219,7 @@ Operator staging, disclosed: the buyers were started first, so their offers were
 - The model chose a 2000-block CCA, not the swap. `validateFinal` sent back its first three floors (0.09046: no room for the Fund to bid; 0.08868 and 0.089565, which clamps to 0.08868: below what the swap nets). On the fourth it relabelled the Bluffer "credible", which raised the code's ceiling, and a floor of 0.08956, 1.058x the limit, passed ([`TrancheAuctioned`](https://sepolia.basescan.org/tx/0x14671279e6138aaa258a663051b0458420ba2134fa859b2cf7f0e2b35bbf29b9), [VERDICT](https://sepolia.basescan.org/tx/0xeb326ba9cb7f0223aae30d52d25ba02f9f50b084ec25e3c62e7a06af9b0ca7e5), which says "Rules would: swap now").
 - The Fund bid 0.000651288 ETH ([tx](https://sepolia.basescan.org/tx/0x597e728a0d62a66a84665d4d1daf50dbcc57a9a756d7870b083deb52c3ccc13f)). `AuctionSettled`: 0.000651288101997599 ETH for 7,272.09 PPTEST, 4,727.91 returned unsold ([tx](https://sepolia.basescan.org/tx/0x1c3ce721be7c85b3b236694d6d07692814de62ff7cf856c2b29d9e2899d28e40)).
 - **What this shows, plainly.** The auction got 0.08956 per token sold against the swap's 0.08944, but it sold 7,272 of 12,000 tokens for 0.000651 ETH, where the swap would have sold all 12,000 for 0.001073 ETH. The model got there by calling a thinly backed wallet credible. After this run the desk was changed so a "credible" label counts toward the ceiling only when the wallet holds at least what it offered and was not founder-funded (`backed` and `credibleMax`, `agent/src/desk.ts:180` and `:249-253` on `main`, tested in `agent/src/desk.test.ts`); under that rule the fourth proposal is refused. That stricter desk has since run on chain: in the second plan's tranche 1 it refused three auction proposals ("floor 0.0997 leaves no verified buyer room to bid: a bid must clear the floor by 1%, so the highest useful floor is 0.09775", then twice "an auction with floor 0.09775 can sell below the swap, which nets 0.09872; raise the floor or swap"), and the model's fourth answer was a swap ([above](#tranche-1-decided-by-the-agent-sold-by-a-uniswap-swap); transcript `web/public/data/books/base-sepolia-2-t0-r2.json`).
-- **On this plan the AI never chose a swap.** The plan has sold all 4 tranches. On the second plan the agent's tranches 1 and 2 ended in swaps (above).
+- **On this plan the AI never chose a swap.** The plan has sold all 4 tranches. On the second plan the agent's tranches 1 to 3 ended in swaps (above).
 
 `agent/scripts/check-run.ts` passes 4 of 4 checks for both tranches from the chain alone (questions asked and answered, the floor named in the reason is the floor that executed, sold above the limit, floor above the limit). For tranche 4 its fourth check compares against the wrong baseline: the rules would have swapped there, not auctioned at the limit. The comparison that matters is the one above.
 
