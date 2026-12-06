@@ -6,7 +6,7 @@ import { decide } from "./decide.js";
 import { llmIdentity } from "./llm.js";
 import { readMarket } from "./market.js";
 import { amountCap, history, readPlan, sellByAuction, sellBySwap, settleEnded, trancheAmount, trancheName } from "./plan.js";
-import { buyerPosts, per1M, post, readBook, sellerPosts } from "./book.js";
+import { afterOpen, buyerPosts, per1M, post, readBook, sellerPosts } from "./book.js";
 import { runDesk, saveTranscript, type DeskOutcome } from "./desk.js";
 import { setTxHeader, txLogStatus } from "./txlog.js";
 
@@ -93,7 +93,7 @@ async function tick() {
   }
   const mine = sellerPosts(posts, cfg.deployment.agent);
   const open = mine.find((x) => x.text.startsWith("OPEN:"))!;
-  const buyers = buyerPosts(posts, cfg.deployment.agent);
+  const buyers = buyerPosts(afterOpen(posts, cfg.deployment.agent), cfg.deployment.agent); // posts before OPEN do not count
   const due = p.now >= p.nextAt;
   const amount = trancheAmount(p);
   if (amount === 0n) return console.log("account holds no tokens");

@@ -44,11 +44,19 @@ export async function readBook(c: Chain, cfg: Config, tranche: number): Promise<
   }));
 }
 
-/** What the model sees: every seller post, and per buyer only their latest two posts, for the first ten buyers.
- * A flood of cheap posts cannot push real offers out. Buyer text is cut to 400 characters. */
-export function bookView(posts: Post[], seller: Address) {
+/** Buyer posts mined before the tranche's OPEN post are dropped: the contract takes a post for any tranche at any time,
+ * so cheap early posts could otherwise fill the book before real buyers can reply to OPEN. No OPEN yet: no buyer posts. */
+export function afterOpen(posts: Post[], seller: Address) {
   const isSeller = (p: Post) => p.from.toLowerCase() === seller.toLowerCase();
-  const buyers = [...new Set(posts.filter((p) => !isSeller(p)).map((p) => p.from.toLowerCase()))].slice(0, 10);
+  const open = posts.find((p) => isSeller(p) && p.text.startsWith("OPEN:"));
+  return posts.filter((p) => isSeller(p) || (!!open && p.block >= open.block));
+}
+
+/** What the model sees: every seller post, and per buyer only their latest two posts, for the buyers in `buyers`
+ * (lowercase addresses; the desk passes the ten best backed by wallet facts, so a flood of cheap posts cannot push
+ * real offers out). Buyer text is cut to 400 characters. */
+export function bookView(posts: Post[], seller: Address, buyers: string[]) {
+  const isSeller = (p: Post) => p.from.toLowerCase() === seller.toLowerCase();
   return posts
     .filter((p) => isSeller(p) || (buyers.includes(p.from.toLowerCase()) &&
       posts.filter((q) => q.from.toLowerCase() === p.from.toLowerCase()).slice(-2).includes(p)))

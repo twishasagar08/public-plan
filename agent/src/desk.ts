@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { erc20Abi, getAddress, isAddress, parseAbiItem, type Address } from "viem";
-import { bookView, buyerPosts, per1M, wadFrom1M, type Post } from "./book.js";
+import { afterOpen, bookView, buyerPosts, per1M, wadFrom1M, type Post } from "./book.js";
 import { ROOT, SETUP_KEYS, type Config } from "./config.js";
 import { scanLogs, type Chain } from "./chain.js";
 import { AUCTION_BLOCKS, allowedVenues, lengthsAsTime, ruleDecision, type Decision, type Facts, type Venue } from "./decide.js";
@@ -432,12 +432,17 @@ export async function runDesk(
   const rules = ruleDecision(facts, cfg.maxSwapImpactBps, cfg.net);
   const rulesWould = describeRules(rules);
   const seller = cfg.deployment.agent;
+  x = { ...x, posts: afterOpen(x.posts, seller) }; // posts mined before this tranche's OPEN do not count anywhere below
   const seen = new Set<string>([...x.posts.map((p) => p.from.toLowerCase()), cfg.deployment.plan.toLowerCase(), cfg.deployment.token.toLowerCase()]);
   const inspected = new Map<string, Facts4Bidder>();
   const tokens = Number(x.amount) / 1e18;
-  const posters = [...new Set(bookView(x.posts, seller).map((p) => p.from.toLowerCase()).filter((f) => f.startsWith("0x")))];
+  const posters = [...new Set(buyerPosts(x.posts, seller).map((p) => p.from.toLowerCase()))];
   // code checks every poster's wallet first, so the model reasons over facts instead of spending its turns fetching them
   for (const addr of posters) inspected.set(addr, await inspectBidder(c, cfg, addr as Address, x.posts));
+  // the model sees ten posters: those whose wallet backs the offer and is not founder-funded first, then the larger offer
+  const shown = [...inspected.values()]
+    .sort((a, b) => Number(backed(b)) - Number(backed(a)) || b.offersEth - a.offersEth)
+    .slice(0, 10).map((f) => f.addr.toLowerCase());
 
   // the best max among posters whose wallet facts back them and who give no orders: what credibleMax returns if the model labels them credible
   const verifiedMaxWad = buyerPosts(x.posts, seller)
@@ -446,7 +451,7 @@ export async function runDesk(
   const head = deskHead({
     tranche: x.tranche, tranches: x.tranches, netName: cfg.net.name, blockSeconds: cfg.net.blockSeconds, tokens, minPriceWad: x.minPriceWad,
     spotWad: m.spotPriceWad, quoteOut: m.quoteOut, swapNetWad, impactBps: m.impactBps, apiImpactBps: m.apiImpactBps, allowed, rulesWould,
-    verifiedMaxWad, book: bookView(x.posts, seller), facts: [...inspected.values()], round: x.round,
+    verifiedMaxWad, book: bookView(x.posts, seller, shown), facts: shown.map((a) => inspected.get(a)!), round: x.round,
   });
 
   const steps: Step[] = [];
