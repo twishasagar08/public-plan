@@ -28,55 +28,66 @@ stands. It also requires chain 8453.
 
 ## What the run does
 
-`scripts/testnet/deploy.sh` runs these steps in order and stops at the first failure:
+`scripts/testnet/deploy.sh` runs these steps in order and stops at the first failure. Two plans were deployed with it:
+the first plan (`TESTNET_NAME=base-sepolia`, 5 Dec 2026, source at git tag `v1-base-sepolia`, 4 tranches of 50k) and the
+second plan (`TESTNET_NAME=base-sepolia-2`, 6 Dec 2026 00:22-00:25 UTC, current source, `SKIP_SELL=1`). The steps below
+are the current script's.
 
 1. **Token and pool** (`contracts/script/testnet/Pool.s.sol`).
    - The founder deploys `PPTEST`, a plain ERC20 labelled as a test token, and mints 10M of it.
    - The founder opens a 0.3% Uniswap v3 pool with 1M PPTEST and 0.1 WETH, full range. The pool opens at 0.1 ETH per 1M.
    - The limit price is set at 85% of the quoted spot price, as in `launch.sh`.
+   - The script then quotes one whole tranche by swap, the way the agent's impact gate does (`agent/src/market.ts`), and
+     stops if the price impact is 150 bps or more. On the second plan it was 98 bps.
 2. **Governed account.**
    - `BasicFactory.cloneBlox(owner, setup, RECOVERY, 1 day)` is sent with `cast` at the catalog's `sendWithGasLimit` of 16,777,216.
    - `cast` is used so the transaction carries exactly that limit; forge sets its own gas limit from its estimate.
-   - The mint used 16,152,497 gas on the fork.
 3. **Plan setup** (`contracts/script/testnet/DeployTestnet.s.sol`, then `contracts/script/Adopt.s.sol`).
    - The script first checks that the account came from the official factory and has the expected roles.
-   - The founder deposits 200k PPTEST.
+   - The founder deposits `DEPOSIT` PPTEST (default 60,000).
    - The `PLAN_AGENT` role and the token whitelist are configured (`PlanSetup._configureAccount`).
-   - `PublicPlan` is deployed with 4 tranches of 50k, at least 1 hour apart.
+   - The owner's withdraw rights are configured (`PlanSetup._configureWithdraw`): `WETH.withdraw(uint256)` registered as
+     time-delayed with WETH its only target, and `OWNER_ROLE` allowed to request and, after the timelock, approve that
+     and a native ETH transfer. Bloxchain 2.0.0 does not whitelist native-transfer recipients, so the owner chooses the
+     recipient after the timelock.
+   - `PublicPlan` is deployed with `TRANCHES` tranches (default 6) of up to `TRANCHE_MAX` (default 10,000), at least
+     `INTERVAL_SEC` apart (default 7200, 2 hours), starting now.
    - The plan is adopted as the account's only broadcaster.
-4. **Allowed** (`contracts/script/testnet/SellTranche.s.sol`).
-   - The agent signs a transfer of one tranche to the plan.
-   - The plan relays it through the account and sells it with `sellBySwap(metaTx, 3000, 0, reason)`.
-   - WETH goes straight to the account.
+4. **Allowed** (`contracts/script/testnet/SellTranche.s.sol`; skipped with `SKIP_SELL=1`, so the agent decides tranche 1).
+   - The agent key signs a transfer of one tranche to the plan, and the plan sells it with `sellBySwap(metaTx, 3000, 0, reason)`.
 5. **Refused, on chain.**
    - The founder calls `executeWithTimeLock` on the account to move all its PPTEST to their own wallet. This is the site's `drain` move.
-   - The script first confirms with `eth_call` that the revert is `NoPermission`.
-   - It then sends the call as a real transaction with a 300,000 gas limit, and checks that the receipt has status 0 and used less gas than the limit.
+   - The script first confirms with `eth_call` that the revert is `NoPermission`, then sends it as a real transaction
+     with a 300,000 gas limit and checks that the receipt has status 0 and used less gas than the limit.
 6. **Pending change and a second refusal.**
    - `contracts/script/ProposeChange.s.sol` files a new plan. The change waits out the 1-day timelock.
    - The founder then tries `updateBroadcasterDelayedApproval` at once. The call reverts on chain with `BeforeReleaseTime`.
-   - The script prints the pending request's release time.
 
-At the end the script prints every address and transaction as Basescan links. It also writes
-`deployments/$TESTNET_NAME.json` (default `base-sepolia`; `DEPLOY_NAME` from the env files is ignored), `.txs` (the hashes of the transactions sent with `cast`) and
-`.links.md`. The full forge output goes to `contracts/broadcast/$TESTNET_NAME.log`.
+At the end the script prints every address and transaction as Basescan links and writes
+`deployments/$TESTNET_NAME.json`, `.txs` (the hashes of the transactions sent with `cast`) and `.links.md`. The full forge
+output goes to `contracts/broadcast/$TESTNET_NAME.log`. `TESTNET_NAME` is required, `DEPLOY_NAME` from the env files is
+ignored, and the script refuses to run if any of the three record files already exists, so an earlier deployment's
+record is never overwritten.
 
 ## Run it
 
-The script needs four values: `OWNER_PK` (the funded founder wallet, which pays for the pool and funds the other two),
-`SETUP_PK`, `AGENT_PK`, and `RECOVERY`. `RECOVERY` is an address that differs from all three keys;
-`DeployTestnet.s.sol` refuses to run otherwise.
+The script needs `OWNER_PK` (the funded founder wallet, which pays for the pool and funds the other two), `SETUP_PK`,
+`AGENT_PK`, `RECOVERY` (an address that differs from all three keys; `DeployTestnet.s.sol` refuses otherwise) and
+`TESTNET_NAME`.
 
 ```
 # proof on a fork first (no real transactions)
-anvil --fork-url https://sepolia.base.org --port 8560 &
-RPC=http://127.0.0.1:8560 TESTNET_NAME=base-sepolia-fork scripts/testnet/deploy.sh
+anvil --fork-url https://sepolia.base.org --port 8562 &
+RPC=http://127.0.0.1:8562 TESTNET_NAME=base-sepolia-fork SKIP_SELL=1 scripts/testnet/deploy.sh
 
-# real run
-RPC=https://sepolia.base.org scripts/testnet/deploy.sh
+# real run (the second plan was deployed this way)
+RPC=https://sepolia.base.org TESTNET_NAME=<new name> SKIP_SELL=1 scripts/testnet/deploy.sh
+contracts/script/verify-sourcify.sh <plan address> <plan creation tx>
 ```
 
-**Cost**, measured on a fork of Base Sepolia (`scripts/testnet/fork-run.log` and `scripts/testnet/fork-gas.txt`; every address
+The agent's own `AGENT_PK` must be the one in the plan (`connect()` in the agent refuses another key).
+
+**Cost** of the first plan's run, measured on a fork of Base Sepolia (`scripts/testnet/fork-run.log` and `scripts/testnet/fork-gas.txt`; every address
 and hash in them is fork-only):
 
 - **Gas.** 20 transactions used 30,602,716 gas in all. At Base Sepolia's gas price of 0.006 gwei, the fees come to about
@@ -96,26 +107,42 @@ one per 24 hours):
 - Chainstack (API key): https://faucet.chainstack.com/
 - ethfaucet.com: https://ethfaucet.com/networks/base
 
-## Limits of the testnet deployment
+## Limits of the testnet deployments
 
-- **The token is a test token.** The pool's only liquidity is the founder's own, so the sale shows the contracts at
+- **The token is a test token.** The pool's only liquidity is the founder's own, so the sales show the contracts at
   work, not a market.
-- **Tranche 1 was signed by a script; tranches 2 to 4 by the agent.** `SellTranche.s.sol` sold tranche 1 with
-  `PlanSetup._signedTransfer`, as the fork tests do. Tranche 2 was decided and sold by the agent CLI itself through the
-  empty-book path (see below); tranches 3 and 4 ran the full negotiated book (README, "Tranches 3 and 4"). The plan has
-  sold all 4 tranches. The site's "try to break it" calls (`web/src/lib/simulate.ts`) run against this deployment on
-  Base Sepolia (`web/src/pages/How.tsx:85`).
-- **Every buyer is ours.** The tranche 2 bidder is a throwaway wallet the founder funded with 0.01 test ETH. It bid in the
-  public CCA but did not post in the book, so the agent's empty-book path decided. The tranche 3 and 4 buyers are the three
-  demo personas (Fund, Bluffer, Manipulator), run from team wallets the founder funded with plain test ETH.
-- **The AI never chose a swap here.** In tranche 4 a swap was allowed and the fixed rules would have swapped; the model
-  chose a CCA auction (README, "Tranches 3 and 4").
-- **The plan change stays pending.** The proposed change (txId 5) waits out its 1-day timelock until 1796583011
-  (6 Dec 2026 18:50:11 UTC). The founder can approve it with `updateBroadcasterDelayedApproval(txId)` after the release
-  time, or cancel it with `updateBroadcasterCancellation(txId)`. A separate request by the recovery key (txId 7) was filed,
-  refused when approved early, and cancelled during its hold (README, "Review before settle, on chain").
+- **Every buyer is ours.** The demo personas (Fund, Bluffer, Manipulator) and the first plan's test bidder are team
+  wallets the founder funded with plain test ETH. No outside wallet has posted or bid yet.
+- **First plan (`base-sepolia`, finished).** Tranche 1 was signed by a script (`SellTranche.s.sol`); tranches 2 to 4 were
+  decided by the agent and sold by CCA auctions of 1000-2000 blocks (200-400 s at 0.2 s blocks; that contract's
+  minimum was 500 blocks). Its plan change (txId 5) waits out its timelock until 1796583011 (6 Dec 2026 18:50:11 UTC);
+  the founder can approve it after that with `updateBroadcasterDelayedApproval(5)` or cancel it with
+  `updateBroadcasterCancellation(5)`. Its proceeds have no way out of the account.
+- **Second plan (`base-sepolia-2`, live).** No script sold a tranche. Auctions must last 5,000 to 50,000 blocks (about
+  17 minutes to 2.8 hours). Its plan change (txId 6) releases at 1796603111 (7 Dec 2026 00:25:11 UTC) and the owner's
+  withdraw request (txId 8) at 1796605049 (7 Dec 2026 00:57:29 UTC). The agent runs on the team's laptop; a tranche that
+  falls due while it is not running waits.
 
-## The agent on Base Sepolia (recorded 2026-12-06 IST, 2026-12-05 20:24 UTC)
+Full accounts of every run are in [`runs.md`](runs.md).
+
+## Running the agent on the second plan
+
+```
+cd agent
+export DEPLOY_NAME=base-sepolia-2 RPC_URL=https://sepolia.base.org LOG_RPC_URL=https://base-sepolia-rpc.publicnode.com
+# terminal 1, the demo buyers (team wallets; FUND_PK, BLUFFER_PK, MANIP_PK in .env, a Groq key)
+BUYER_PROVIDER=groq LLM_CACHE=off npm run buyers -- watch
+# terminal 2, the seller (an OpenAI or Groq key)
+LLM_PROVIDER=openai SELLER_PROVIDER=openai REQUIRE_MODEL=1 LLM_CACHE=off npm run watch
+```
+
+Tranche 1 ran with `BOOK_SECONDS=600 REPLY_SECONDS=600`. Every transaction either process sends is appended to
+`deployments/base-sepolia-2.txs` and `.links.md` (`agent/src/txlog.ts`). Run `watch` on one machine: holds and the
+record live in the running process and the local files.
+
+## The agent on the first plan (recorded 2026-12-06 IST, 2026-12-05 20:24 UTC)
+
+Pointers and lengths in this section and the next are the first plan's (source at git tag `v1-base-sepolia`).
 
 The agent CLI picks its Uniswap addresses from the deployment's `chainId` (`agent/src/config.ts`, `NETWORKS`) and stops
 if the RPC serves another chain (`assertChain` in `agent/src/chain.ts`). Base Sepolia and Base mainnet both make a block
@@ -156,7 +183,7 @@ dry run was saved, so this paragraph is the operator's account, not a recorded a
 
 `REQUIRE_MODEL=1` stops a sale when the model gives no allowed decision, instead of letting the fixed rules sell.
 
-## The negotiated book on Base Sepolia (tranches 3 and 4, 2026-12-05 21:23-22:36 UTC)
+## The negotiated book on the first plan (tranches 3 and 4, 2026-12-05 21:23-22:36 UTC)
 
 ```
 cd agent
@@ -173,5 +200,5 @@ npx tsx scripts/check-run.ts 2
 
 Tranche 4 also ran with `AMOUNT=12000 AMOUNT_TRANCHE=4`, so a swap passed the impact gate. Every transaction, with what
 it shows, is in `deployments/base-sepolia.links.md`; the decisions are in `deployments/base-sepolia.agent.json` and the
-model's replies in `web/public/data/books/base-sepolia-t2-*.json` and `-t3-*.json`. The README's "Tranches 3 and 4"
-section gives the results and the tranche 4 caveat.
+model's replies in `web/public/data/books/base-sepolia-t2-*.json` and `-t3-*.json`. `runs.md`, "Tranches 3 and 4",
+gives the results and the tranche 4 caveat.
