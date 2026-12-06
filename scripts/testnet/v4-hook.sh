@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Uniswap v4 hook on Base Sepolia: a v4 ETH / plan-token pool guarded by PlanGuardHook, which reads a real PublicPlan.
-# Every step here is operator-run (no model decides anything in this demo).
+# Every step here is operator-run (no model decides anything here; the one model-decided sale is agent/scripts/v4-model-sale.ts).
 #   deploy  the founder mints a side governed account (BasicFactory.cloneBlox), then V4Hook.s.sol deploys a test token,
 #           a PublicPlan from the current contracts/src for that account (agent: the founder key), the hook at a mined
 #           CREATE2 address, the v4 pool and its liquidity
