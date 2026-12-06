@@ -69,7 +69,7 @@ const PARTS = (d: PlanData | null) => [
   { name: "Bloxchain account", role: "the vault", body: "A BasicAccount holds the tokens. Its owner, broadcaster and recovery roles are separate, and a role change waits out a timelock that everyone can read." },
   { name: "Public Plan contract", role: "the sundial", body: "Holds the plan's terms and is the account's only broadcaster. It relays one kind of request: a tranche transfer, signed by the agent, when the plan says so." },
   { name: "Selling agent", role: "the hand on the hour", body: "Runs a public book before each tranche: reads buyer agents' offers, checks every wallet on-chain, asks questions in public, then picks the venue and the auction floor, which code caps at what a verified buyer posted. It can sign tranche transfers and nothing else, and its reason goes on-chain." },
-  { name: "Uniswap", role: "the fountain", body: `Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, settled back into the account. ${limitWords(d)}` },
+  { name: "Uniswap", role: "the fountain", body: `Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, settled back into the account. ${limitWords(d)} Separately, a Uniswap v4 hook shows the same rules inside a pool: on Base Sepolia it refused the plan side's off-plan sells (operator-run, Proof page).` },
 ];
 
 const STEPS = (d: PlanData | null) => [

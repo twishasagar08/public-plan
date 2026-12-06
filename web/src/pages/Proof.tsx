@@ -54,7 +54,7 @@ const TESTS: [string, string, number | null][] = [
   ["test_withdrawReachesWethOnly", "the withdraw call reaches WETH only, and only the owner may ask for it", 96472],
 ];
 const SPONSORS = (d: PlanData | null) => [
-  ["Uniswap", `Every tranche is sold on Uniswap: SwapRouter02 for one swap, or a Continuous Clearing Auction from the CCA factory with a floor the agent sets from the public book. ${roundingDetail(d)} The contract builds the swap itself, paid straight to the account. The agent also shows the model the Uniswap Trading API's price impact; the checks in code use on-chain quotes.`],
+  ["Uniswap", `Every tranche is sold on Uniswap: SwapRouter02 for one swap, or a Continuous Clearing Auction from the CCA factory with a floor the agent sets from the public book. ${roundingDetail(d)} The contract builds the swap itself, paid straight to the account. The agent also shows the model the Uniswap Trading API's price impact; the checks in code use on-chain quotes. Separately, a Uniswap v4 hook (PlanGuardHook) makes a v4 pool itself refuse the plan side's off-plan sells, run by the operator on Base Sepolia.`],
   ["Bloxchain", "The tokens sit in a Bloxchain BasicAccount. Role-based access gives the agent one permission, the plan contract is the only broadcaster, and the account's timelock is the public cooling-off for any change."],
 ];
 
@@ -116,6 +116,46 @@ function SideDemo() {
       </p>
       <ol>
         {SIDE.map(([kind, label, hash]) => (
+          <li key={hash} className={kind}>
+            <span className="tag label">{kind === "step" ? "setup" : kind}</span>
+            <span>{label}</span>
+            <a className="addr" href={`${SIDE_X}/tx/${hash}`} target="_blank" rel="noreferrer">{short(hash)}</a>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** The Uniswap v4 hook demo (deployments/base-sepolia-v4.*): PlanGuardHook on Uniswap's Base Sepolia PoolManager, reading a
+ * side PublicPlan that is not adopted. Operator-run; the plan side is the founder key acting as the plan's agent. */
+const V4: [kind: "refused" | "allowed" | "step", label: string, hash: string][] = [
+  ["step", "PlanGuardHook is deployed through the CREATE2 deployer at a mined salt, so its address grants beforeSwap and afterSwap only (Sourcify exact match)", "0xd84aa7f1c4744a92e9be784190166a270cfef785d6ca90395be8f45f08fe5ad2"],
+  ["step", "A v4 pool, native ETH / a fresh test token, is initialized with the hook at 1,000,000 tokens per ETH", "0x2f4331d436bddbc6e33735f2d7780d98a6aba1d178d88dd405056432538b0479"],
+  ["step", "Liquidity is added: about 0.0098 ETH and 9,900 tokens", "0x030f4c6d88db9be14a1b71c2c428e920a1bb407ca1e2cdf6a6814e337a0204fe"],
+  ["allowed", "An ordinary trader (a team key) buys tokens for 0.0005 ETH: the hook does not restrict other traders", "0x90aca085995f698057b829786b7506324876df11cf067e4bc60cfcbdd1793f2e"],
+  ["refused", "The plan side sells 7,000 tokens, over the 6,000 tranche: OffPlan(\"tranche too big\")", "0x4a475a487eb179bc8b6903c69901a8e3a5e1b487001e11513c7235b2bcfb60cb"],
+  ["refused", "The plan side sells 5,000 tokens, which would push the pool under the plan's limit: OffPlan(\"below limit price\"), refused after the swap", "0xc5b929a2610b3508181dcf2d2905ec57673ca5d1535b0d8fa3026d89fcc49b2b"],
+  ["allowed", "The plan side sells 500 tokens inside the plan: PlanSale, about 1.01e-6 ETH per token, above the 0.8e-6 limit", "0x24e0d54563fb3b36ceedb16877853acffee8839f53ee838ea6282db023e93ae9"],
+  ["refused", "The plan side sells 500 tokens again right after, sooner than the plan's 600 s interval: OffPlan(\"too early: interval\")", "0x121ad9469173a99d550bbb079c97eea40ecbb6d944a2e22f0e7ef307672da408"],
+];
+
+function V4Hook() {
+  return (
+    <div className="panel reveal deploy-txs side-demo" id="v4-hook">
+      <h3>Uniswap v4: a hook that holds the insider to the plan</h3>
+      <p className="muted small">
+        PlanGuardHook reads a PublicPlan and makes the v4 pool refuse the plan side's off-plan sells: more than one tranche,
+        before the plan's time or interval, or below its limit price. Everyone else trades normally. The plan side is a sell
+        whose PoolManager caller is the plan or its account, or whose transaction comes from the plan's agent key. Run by the
+        operator on Uniswap's Base Sepolia PoolManager: no model decides anything here, the plan side is the founder key acting
+        as this plan's agent, and the trader is a team key. The hook cannot see who pays a router's swap, so tokens moved to
+        another wallet trade freely, and sales in other venues never reach it; it does not update the plan's own state. This
+        plan is not adopted by its account and is not the live plan, which sells through the v3 swap and the CCA. Every
+        transaction is in deployments/base-sepolia-v4.links.md.
+      </p>
+      <ol>
+        {V4.map(([kind, label, hash]) => (
           <li key={hash} className={kind}>
             <span className="tag label">{kind === "step" ? "setup" : kind}</span>
             <span>{label}</span>
@@ -218,6 +258,9 @@ cd ../agent && npm install && npm test   # the agent's checks and the buyer brie
         <h2 className="sub reveal">Review before settle, and the current contract's auction</h2>
         <SideDemo />
         <HeldSale />
+
+        <h2 className="sub reveal">Uniswap v4: the pool refuses an off-plan sell</h2>
+        <V4Hook />
 
         <h2 className="sub reveal">The run on the Plan page</h2>
         <div className="proof-run"><RunSwitch d={d} /></div>
