@@ -35,3 +35,5 @@
 .deploy-txs li.refused .tag { color: var(--red); }
 .deploy-txs li.allowed .tag { color: var(--mint); }
 @media (max-width: 600px) { .deploy-txs li { grid-template-columns: 1fr auto; } .deploy-txs .tag { grid-column: 1 / -1; } }
+.deploy-txs li.held .tag { color: var(--brass); }
+.side-demo { margin-bottom: 90px; }

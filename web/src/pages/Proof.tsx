@@ -12,42 +12,43 @@ const REPO = "https://github.com/twishasagar08/public-plan";
 // figure forge prints for each test (the fuzz test prints a mean per run, so none is shown). They test the current
 // contracts/src, the second Base Sepolia plan's source; the first plan's source and tests are at git tag v1-base-sepolia.
 const TESTS: [string, string, number | null][] = [
-  ["test_agentSellsTrancheBySwap", "the agent sells a due tranche with one Uniswap swap", 668867],
-  ["test_agentSellsTrancheByAuction", "a tranche goes to a Uniswap CCA auction; bids clear; settle returns ETH and unsold tokens", 5011527],
-  ["test_agentRaisedFloorRejectsLowBid", "the agent's raised floor shuts out a low bid; higher bids clear at that floor and unsold tokens return", 5385504],
-  ["test_floorBelowLimitRefused", "an auction floor below the limit price is refused, however it was argued for", 70190],
-  ["test_hugeFloorRefused", "a floor too large for the auction's price format is refused", 70128],
-  ["test_floorRoundsUp", "the floor is converted to the auction's units rounding up, so the auction's floor is never under the limit", 6854827],
-  ["test_bidAtExactFloor", "a CCA bid exactly at the floor is refused, so the agent keeps the floor a tick under its best buyer", 4969450],
-  ["test_anyoneCanPost", "any address can post to a tranche's public book", 21965],
-  ["test_secondTrancheTooEarly", "a second tranche before its time is refused", 704520],
-  ["test_trancheTooBig", "more than one tranche at once is refused", 70841],
-  ["test_transferToAnyoneElseRefused", "a transfer to any address but the plan is refused", 70838],
-  ["test_belowLimitPriceRefused", "a swap paying below the limit price is refused", 3028138],
-  ["test_onlyAgentMayRelayAndSign", "the founder can neither relay nor sign a tranche", 118625],
-  ["test_insiderCannotSkipThePlan", "the founder and the agent cannot move tokens out directly", 130480],
-  ["test_planChangeWaitsForCoolingOff", "a new plan waits out the cooling-off, and only then takes over", 2472704],
-  ["test_ownerCannotShortenTimelockOrGrantRoles", "the owner cannot shorten the cooling-off or grant itself the agent role", 151552],
-  ["test_oldSwapSkimAttackReverts", "a router multicall that sells part of the tranche and sweeps the rest to the agent is refused: the agent passes no calldata", 85263],
-  ["test_oldSwapSweepAttackReverts", "a router multicall that sweeps the whole tranche to an insider is refused, and the insider gets nothing", 87197],
-  ["test_feeTierAllowlist", "the agent can pick only a real Uniswap fee tier", 155532],
-  ["test_ethInThePlanIsNotProceeds", "ETH sitting in the plan never counts as sale proceeds; only the WETH the swap paid the account does", 5857696],
-  ["test_agentMinOutIsHonoured", "the agent's own minimum output is enforced by the router", 691790],
-  ["test_auctionTooShort", "an auction shorter than 5000 blocks (about 17 minutes), or one whose length does not divide the release schedule, is refused", 158423],
-  ["test_auctionTooLong", "an auction longer than 50,000 blocks (about 2.8 hours) is refused, so the agent cannot lock a tranche away", 4574822],
-  ["test_planFinished", "once the plan's whole total has sold, another sale is refused as \"plan finished\", by swap and by auction", 2018414],
-  ["test_overThePlanTotalRefused", "selling more than the plan has left is refused, even under the tranche size", 7935992],
-  ["test_partSoldAuctionFreesItsTokens", "an auction that sells part of its tranche gives the rest back to the plan's total, to sell later", 22665915],
-  ["test_noBidAuctionSettles", "an auction nobody bids on still settles: every token goes back to the account and the plan's total", 4591202],
-  ["test_strangerCannotPreSweep", "a stranger cannot sweep the plan's auction first; the plan's settle still works", 4972885],
-  ["test_attachedPaymentsRefused", "a tranche transfer with a payee, ETH or WETH attached is refused, by swap and by auction", 185679],
-  ["test_partialFillReturnsTheRest", "a thin pool fills part of a swap; the rest goes back to the account and only what sold counts", 28116434],
-  ["test_settleTwiceRefused", "an auction settles once; settling early waits for the auction, settling again is refused", 4940966],
-  ["test_recoveryKeyCannotTransfer", "the recovery key cannot move tokens, even after it takes ownership through the timelock", 687813],
-  ["test_dustTranche", "an empty tranche is refused; the smallest sellable tranche still meets the limit but uses up a whole slot", 1260231],
-  ["test_ccaRoundingAtTheLimit", "replays the first plan's Base Sepolia tranche 2: the CCA sweeps one wei under the bid, and this plan's floor margin still covers the tokens sold at the limit", 7349361],
-  ["test_smallBidsStillMeetTheLimit", "two tiny bids (2e6 wei each) at a floor on the limit: proceeds still cover the tokens sold at the limit, to the wei", 5212176],
-  ["testFuzz_sequenceKeepsTheBooks", "random runs of swaps, auctions and refused moves: every token is accounted for and proceeds never fall below the limit, to the wei", null],
+  ["test_agentSellsTrancheBySwap", "the agent sells a due tranche with one Uniswap swap", 668945],
+  ["test_agentSellsTrancheByAuction", "a tranche goes to a Uniswap CCA auction; bids clear; settle returns ETH and unsold tokens", 5011651],
+  ["test_agentRaisedFloorRejectsLowBid", "the agent's raised floor shuts out a low bid; higher bids clear at that floor and unsold tokens return", 5385557],
+  ["test_floorBelowLimitRefused", "an auction floor below the limit price is refused, however it was argued for", 70268],
+  ["test_hugeFloorRefused", "a floor too large for the auction's price format is refused", 70212],
+  ["test_floorRoundsUp", "the floor is converted to the auction's units rounding up, so the auction's floor is never under the limit", 6855220],
+  ["test_bidAtExactFloor", "a CCA bid exactly at the floor is refused, so the agent keeps the floor a tick under its best buyer", 4969499],
+  ["test_anyoneCanPost", "any address can post to a tranche's public book", 22119],
+  ["test_secondTrancheTooEarly", "a second tranche before its time is refused", 704571],
+  ["test_trancheTooBig", "more than one tranche at once is refused", 70874],
+  ["test_transferToAnyoneElseRefused", "a transfer to any address but the plan is refused", 70896],
+  ["test_belowLimitPriceRefused", "a swap paying below the limit price is refused", 3028208],
+  ["test_onlyAgentMayRelayAndSign", "the founder can neither relay nor sign a tranche", 118670],
+  ["test_insiderCannotSkipThePlan", "the founder and the agent cannot move tokens out directly", 130530],
+  ["test_planChangeWaitsForCoolingOff", "a new plan waits out the cooling-off, and only then takes over", 2472777],
+  ["test_ownerCannotShortenTimelockOrGrantRoles", "the owner cannot shorten the cooling-off or grant itself the agent role", 151514],
+  ["test_oldSwapSkimAttackReverts", "a router multicall that sells part of the tranche and sweeps the rest to the agent is refused: the agent passes no calldata", 85273],
+  ["test_oldSwapSweepAttackReverts", "a router multicall that sweeps the whole tranche to an insider is refused, and the insider gets nothing", 87231],
+  ["test_feeTierAllowlist", "the agent can pick only a real Uniswap fee tier", 155686],
+  ["test_ethInThePlanIsNotProceeds", "ETH sitting in the plan never counts as sale proceeds; only the WETH the swap paid the account does", 5857715],
+  ["test_agentMinOutIsHonoured", "the agent's own minimum output is enforced by the router", 691886],
+  ["test_auctionTooShort", "an auction shorter than 5000 blocks (about 17 minutes), or one whose length does not divide the release schedule, is refused", 158561],
+  ["test_auctionTooLong", "an auction longer than 50,000 blocks (about 2.8 hours) is refused, so the agent cannot lock a tranche away", 4574964],
+  ["test_planFinished", "once the plan's whole total has sold, another sale is refused as \"plan finished\", by swap and by auction", 2018505],
+  ["test_overThePlanTotalRefused", "selling more than the plan has left is refused, even under the tranche size", 7936128],
+  ["test_partSoldAuctionFreesItsTokens", "an auction that sells part of its tranche gives the rest back to the plan's total, to sell later", 22666208],
+  ["test_oversubscribedAuctionSellsOut", "bids worth 3x the tranche at the floor: the auction sells out (to the CCA's rounding dust, which settle credits back), the account gets at least tranche x floor, and the plan keeps no tokens or ETH", 5433390],
+  ["test_noBidAuctionSettles", "an auction nobody bids on still settles: every token goes back to the account and the plan's total", 4591269],
+  ["test_strangerCannotPreSweep", "a stranger cannot sweep the plan's auction first; the plan's settle still works", 4972949],
+  ["test_attachedPaymentsRefused", "a tranche transfer with a payee, ETH or WETH attached is refused, by swap and by auction", 185722],
+  ["test_partialFillReturnsTheRest", "a thin pool fills part of a swap; the rest goes back to the account and only what sold counts", 28116588],
+  ["test_settleTwiceRefused", "an auction settles once; settling early waits for the auction, settling again is refused", 4941008],
+  ["test_recoveryKeyCannotTransfer", "the recovery key cannot move tokens, even after it takes ownership through the timelock", 687851],
+  ["test_dustTranche", "an empty tranche is refused; the smallest sellable tranche still meets the limit but uses up a whole slot", 1260310],
+  ["test_ccaRoundingAtTheLimit", "replays the first plan's Base Sepolia tranche 2: the CCA sweeps one wei under the bid, and this plan's floor margin still covers the tokens sold at the limit", 7349472],
+  ["test_smallBidsStillMeetTheLimit", "two tiny bids (2e6 wei each) at a floor on the limit: proceeds still cover the tokens sold at the limit, to the wei", 5212388],
+  ["testFuzz_sequenceKeepsTheBooks", "random runs of swaps, auctions (some over-subscribed and sold out) and refused moves: every token is accounted for and proceeds never fall below the limit, to the wei", null],
   ["test_ownerWithdrawsProceedsAfterTheTimelock", "the owner withdraws sale proceeds only after the public timelock", 761488],
   ["test_withdrawRightsDoNotReachThePlanToken", "the owner's withdraw rights cannot move the plan token, and the agent has none", 151081],
   ["test_withdrawReachesWethOnly", "the withdraw call reaches WETH only, and only the owner may ask for it", 96472],
@@ -81,6 +82,44 @@ function DeployTxs({ x, run }: { x: string; run: string }) {
             <span className="tag label">{t.kind === "step" ? "setup" : t.kind}</span>
             <span>{t.label}</span>
             <a className="addr" href={`${x}/tx/${t.hash}`} target="_blank" rel="noreferrer">{short(t.hash)}</a>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+const SIDE_X = "https://sepolia.basescan.org";
+/** The side demo (deployments/base-sepolia-side.*): its own Bloxchain account, fresh keys, operator-run, not model decisions. */
+const SIDE: [kind: "held" | "refused" | "allowed" | "step", label: string, hash: string][] = [
+  ["held", "The side agent key files a 1,000-token transfer with executeWithTimeLock; Bloxchain holds it as txId 5 until a release 1 day later", "0x4f973d9f46f52b2b837138861ac23aedfbfadb4b12b37c187f9fff4490744da4"],
+  ["refused", "The reviewer key approves txId 5 directly before its release: BeforeReleaseTime", "0xb40cbd7e2157e7be430b1dd41d3a9e71052284fd88678eaa89971ba62fe90145"],
+  ["allowed", "The reviewer key signs a meta-approval of txId 5 and the setup broadcaster relays it: COMPLETED, the tokens arrive", "0xd1e71e6447849610d4df3b9abd55f19ba9eb892dc84eb5ab695e2056ac023282"],
+  ["step", "A plan from the current PublicPlan.sol is deployed: 6 tranches of 10,000 tokens, limit 85% of spot", "0x0fc33890a525c36ab241ef81377fd0f816196086e6c252ef0c0bdd39f2bba124"],
+  ["step", "The plan is adopted as the side account's only broadcaster", "0x5a84e39fe4b268008417cf11b46444cc94ee82b2a6ef78e77b87e40c32467243"],
+  ["allowed", "Tranche 1 goes to a 5,000-block Uniswap CCA auction through the plan, floor 6% above the limit (operator-run)", "0xdd3452f909bd1fa4416af7da57c1105b87bf7b1862a26f6034217245382f4119"],
+  ["step", "The team's own bidder wallet bids 0.0006 ETH (a team wallet, not an outside buyer)", "0xbced6847a939fe7183d66544554b5f1d7d6db661275f60f75078f3176372ab5c"],
+  ["allowed", "Anyone settles the auction through the plan (here the founder wallet): 0.0006 ETH to the account, 6,686 tokens sold, 3,314 unsold returned, proceeds above tokens sold x limit", "0x735e0de5e7fc95fee1494653ded321875796472e9b6daf54c16ef3b027151fd7"],
+  ["step", "The bidder exits its bid and claims its tokens", "0xe73fac7a217edbedb6d7aa78ce3907c35226c32d7b79a1a25bafc67ef60a7569"],
+];
+
+function SideDemo() {
+  return (
+    <div className="panel reveal deploy-txs side-demo" id="side-demo">
+      <h3>Side demo: held, reviewed, settled; and a CCA auction on the current contract</h3>
+      <p className="muted small">
+        A separate Bloxchain account on Base Sepolia with fresh keys (a side agent key, a reviewer key, a setup broadcaster), run by
+        the operator: these are not model decisions and not the live plan's account. Read with care: the settle came about a day
+        before the release time, because Bloxchain's meta-transaction approval path does not check the release time (by design in
+        EngineBlox 2.0.0); the direct approval does, and it was refused. So this shows a held transfer that settled only on a
+        separate reviewer's signature, not a completed wait. Every transaction is in deployments/base-sepolia-side.links.md.
+      </p>
+      <ol>
+        {SIDE.map(([kind, label, hash]) => (
+          <li key={hash} className={kind}>
+            <span className="tag label">{kind === "step" ? "setup" : kind}</span>
+            <span>{label}</span>
+            <a className="addr" href={`${SIDE_X}/tx/${hash}`} target="_blank" rel="noreferrer">{short(hash)}</a>
           </li>
         ))}
       </ol>
@@ -132,6 +171,9 @@ cd ../agent && npm install && npm test   # the agent's checks and the buyer brie
             <div key={n} className="panel reveal"><h3>{n}</h3><p className="muted">{b}</p></div>
           ))}
         </div>
+
+        <h2 className="sub reveal">Review before settle, and the current contract's auction</h2>
+        <SideDemo />
 
         <h2 className="sub reveal">The run on the Plan page</h2>
         <div className="proof-run"><RunSwitch d={d} /></div>
