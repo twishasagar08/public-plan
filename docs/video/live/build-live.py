@@ -34,7 +34,7 @@ for i in range(int(times[-1] * FPS)):
     os.symlink(frames[max(0, bisect.bisect_right(times, i / FPS) - 1)][0], f"{seq}/{i:06d}.jpg")
 master = f"{W}/master.mp4"
 run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i", f"{seq}/%06d.jpg", "-vf", "scale=1920:1080:flags=lanczos,format=yuv420p",
-     "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-g", str(FPS), master])
+     "-c:v", "libx264", "-preset", "fast", "-crf", "10", "-g", str(FPS), master])
 end = duration(master)
 
 # 2. the voice, one clip per line
@@ -49,7 +49,7 @@ target = natural + 0.01  # float slack so gaps() never has to shrink
 assert 210 <= natural <= 235, f"voice runs {natural:.1f} s; the cut must be 3:30 to 3:55"
 ops, starts, total = plan([t for t, _ in cues], pauses, end, speech, target)
 base = f"{W}/base.mp4"
-render_video(master, ops, base, total)
+render_video(master, ops, base, total, crf=10, preset="fast")  # near-lossless intermediates; one real encode at the end
 slot = {l: (s - LEAD, (starts[i + 1] - LEAD) if i + 1 < len(starts) else total) for i, ((l, _), s) in enumerate(zip(lines, starts))}
 
 # 3. inserts: [label, source, segments | "card" | "full" | "pip", caption, from, to] (from/to: fractions of the slot)
@@ -70,14 +70,14 @@ def split(label, at, delay, right_title):
           f"[bg][t]overlay=30:150[x];[x][r]overlay=956:150:enable='gte(t,{delay})'[y];"
           f"[y]{label_txt('The seller agent’s terminal', 30, 100)},{label_txt(right_title, 956, 100, f":enable='gte(t,{delay})'")},format=yuv420p[v]")
     run(["ffmpeg", "-v", "error", "-y", "-ss", f"{T0 + at:.3f}", "-i", TERM, "-ss", f"{a:.3f}", "-t", f"{dur:.3f}", "-i", base,
-         "-filter_complex", fc, "-map", "[v]", "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-r", str(FPS), out])
+         "-filter_complex", fc, "-map", "[v]", "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", "-r", str(FPS), out])
     return out
 def term_only(label, at, f0):
     a, b = slot[label]; dur = (b - a) * (1 - f0); out = f"{W}/term-{label.replace(' ', '_')}.mp4"
     run(["ffmpeg", "-v", "error", "-y", "-ss", f"{T0 + at:.3f}", "-i", TERM, "-filter_complex",
          f"color=c={PAPER}:s=1920x1080:r={FPS}:d={dur:.3f}[bg];[0:v]fps={FPS},{TCROP},scale=-2:880,tpad=stop_mode=clone:stop_duration=90,trim=0:{dur:.3f},"
          f"setpts=PTS-STARTPTS,pad=iw+4:ih+4:2:2:color={INK}[t];[bg][t]overlay=(1920-w)/2:130[y];[y]{label_txt('The seller agent’s terminal reads the plan’s terms from the chain', 390, 70)},format=yuv420p[v]",
-         "-map", "[v]", "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-r", str(FPS), out])
+         "-map", "[v]", "-t", f"{dur:.3f}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "10", "-r", str(FPS), out])
     return out
 # cast times (the player's compressed cast): book open 6.0, first post 8.1, decision 10.8, sale tx 12.6, revert 16.6, settle 24.5
 INSERTS = [
@@ -122,7 +122,7 @@ for label, src, segs, caption, f0, f1 in INSERTS:
     fl.append(f"[{last}][i{k}]overlay={pos}:eof_action=pass:enable='between(t,{a:.3f},{a + dur - 0.001:.3f})'[o{k}]")
     last, k = f"o{k}", k + 1
 video = f"{W}/video.mp4"
-run(args + ["-filter_complex", ";".join(fl), "-map", f"[{last}]", "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-r", str(FPS),
+run(args + ["-filter_complex", ";".join(fl), "-map", f"[{last}]", "-c:v", "libx264", "-preset", "fast", "-crf", "10", "-r", str(FPS),
             "-t", f"{total:.3f}", video])
 
 # 4. voice at its slots, no music, loudnorm -16 LUFS
@@ -137,8 +137,15 @@ for i in range(len(starts) - 1): assert starts[i] + speech[i] <= starts[i + 1], 
 meas = json.loads(re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", err(["ffmpeg", "-i", mix, "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json", "-f", "null", "-"])).group(0))
 ln = (f"loudnorm=I=-16:TP=-1.5:LRA=11:measured_I={meas['input_i']}:measured_TP={meas['input_tp']}:measured_LRA={meas['input_lra']}:"
       f"measured_thresh={meas['input_thresh']}:offset={meas['target_offset']}:linear=true")
-run(["ffmpeg", "-v", "error", "-y", "-i", video, "-i", mix, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", ln + ",aresample=48000",
-     "-c:a", "aac", "-b:a", "160k", "-t", f"{total:.3f}", "-movflags", "+faststart", OUT])
+# the 1080p upload: two-pass to about 36 MB, never over 40 MB (ETHGlobal upload limits)
+vk = int(36 * 8 * 1024 / total - 128); p1 = f"{W}/x264full"
+for _ in range(3):
+    common = ["-c:v", "libx264", "-preset", "slow", "-tune", "stillimage", "-pix_fmt", "yuv420p", "-b:v", f"{vk}k", "-passlogfile", p1]
+    run(["ffmpeg", "-v", "error", "-y", "-i", video] + common + ["-pass", "1", "-an", "-f", "mp4", os.devnull])
+    run(["ffmpeg", "-v", "error", "-y", "-i", video, "-i", mix, "-map", "0:v", "-map", "1:a"] + common +
+        ["-pass", "2", "-af", ln + ",aresample=48000", "-c:a", "aac", "-b:a", "128k", "-t", f"{total:.3f}", "-movflags", "+faststart", OUT])
+    if os.path.getsize(OUT) < 40e6: break
+    vk = int(vk * 36e6 / os.path.getsize(OUT))
 got = duration(OUT); assert got < 240, got
 
 small = OUT[:-4] + "-720p.mp4"; kbps = int((9.2 * 8000) / total - 96); p = f"{W}/x264pass"
@@ -149,5 +156,5 @@ for _ in range(4):
     if os.path.getsize(small) < 9.8e6: break
     kbps = int(kbps * 9.3e6 / os.path.getsize(small))
 json.dump([[round(s, 2), l, t] for s, (l, t) in zip(starts, lines)], open(f"{W}/timeline.json", "w"), indent=1, ensure_ascii=False)
-print(f"{OUT}: {got:.2f} s; speech {sum(speech):.1f} s; {small}: {os.path.getsize(small) / 1e6:.1f} MB")
+print(f"{OUT}: {got:.2f} s, {os.path.getsize(OUT) / 1e6:.1f} MB at {vk}k video; speech {sum(speech):.1f} s; {small}: {os.path.getsize(small) / 1e6:.1f} MB")
 print("held:", [(round(t, 1), round(d, 1)) for kk, t, d in ops if kk == "hold"])

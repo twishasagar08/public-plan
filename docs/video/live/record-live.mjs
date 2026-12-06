@@ -247,8 +247,8 @@ async function scout(path, waitText) {
   if (waitText) await page.getByText(waitText).first().waitFor({ timeout: 60000 }).catch(() => console.log('  WARNING: no', String(waitText), 'on', path));
   await sleep(2500);
   await page.addStyleTag({ content: 'iframe, [class*="adbutler"], [class*="AdBanner"], [data-id="ad"]{display:none!important}' });
-  await page.evaluate(() => {
-    for (const el of document.querySelectorAll('div, span')) {
+  await page.evaluate(() => setInterval(() => { // the ad slot loads late and re-renders: keep hiding it
+    for (const el of document.querySelectorAll('body *')) {
       if (el.childElementCount === 0 && el.textContent.trim() === 'Sponsored:') { el.parentElement.style.display = 'none'; continue; } // the text banner over the title
       if (el.childElementCount === 0 && el.textContent.trim() === 'Sponsored') {
         const row = el.closest('[class]')?.parentElement; // the label's grid cell: hide it and the banner next to it
@@ -256,7 +256,7 @@ async function scout(path, waitText) {
       }
     }
     for (const img of document.querySelectorAll('img')) if (/ad|banner|sponsor/i.test(img.src) && img.width > 150) img.closest('a, div').style.display = 'none';
-  });
+  }, 250));
   await sleep(600);
   return page;
 }

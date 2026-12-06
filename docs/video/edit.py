@@ -62,7 +62,7 @@ def plan(cues, pauses, end, speech, target=TARGET):
     return ops, starts, out
 
 
-def render_video(master, ops, dest_video, total):
+def render_video(master, ops, dest_video, total, crf=18, preset="medium"):
     """Video only, 1920x1080, 30 fps, from the master, one input per op (accurate seeks, no frame buffering)."""
     args, fl = ["ffmpeg", "-v", "error", "-y"], []
     for k, (kind, a, b) in enumerate(ops):
@@ -73,7 +73,7 @@ def render_video(master, ops, dest_video, total):
             args += ["-ss", f"{a:.3f}", "-t", "0.2", "-i", master]
             fl.append(f"[{k}:v]fps={FPS},setpts=PTS-STARTPTS,trim=end_frame=1,tpad=stop_mode=clone:stop_duration={b:.3f}[v{k}]")
     fl.append("".join(f"[v{k}]" for k in range(len(ops))) + f"concat=n={len(ops)}:v=1:a=0,format=yuv420p[v]")
-    args += ["-filter_complex", ";".join(fl), "-map", "[v]", "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+    args += ["-filter_complex", ";".join(fl), "-map", "[v]", "-c:v", "libx264", "-preset", preset, "-crf", str(crf),
              "-r", str(FPS), "-t", f"{total:.3f}", "-movflags", "+faststart", dest_video]
     subprocess.run(args, check=True)
 
