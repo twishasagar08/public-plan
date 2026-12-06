@@ -8,7 +8,7 @@
       "books": "base-sepolia-2",
       "rounding": "up",
       "plan": "0xE5F73123DCeEA89280eBB4157f553c0E1C4E73Ca",
-      "sold": 3,
+      "sold": 4,
       "tranches": 6,
       "agent": [
         {
@@ -23,6 +23,11 @@
         },
         {
           "tranche": 3,
+          "by": "model",
+          "path": "desk"
+        },
+        {
+          "tranche": 4,
           "by": "model",
           "path": "desk"
         }
@@ -65,6 +70,8 @@
     "/data/books/base-sepolia-2-t2-r1.json",
     "/data/books/base-sepolia-2-t2-r2.json",
     "/data/books/base-sepolia-2-t3-r1.json",
+    "/data/books/base-sepolia-2-t3-r2.json",
+    "/data/books/base-sepolia-2-t4-r1.json",
     "/data/books/base-sepolia-t2-r1.json",
     "/data/books/base-sepolia-t2-r2.json",
     "/data/books/base-sepolia-t3-r1.json",
