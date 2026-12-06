@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Verifies a deployed PublicPlan on Sourcify (API v2) from this repo's source and foundry.toml settings.
+# Verifies a deployed PublicPlan (or, with CONTRACT=src/<File>.sol:<Name>, another contract of src/) on Sourcify
+# (API v2) from this repo's source and foundry.toml settings.
 # Blockscout picks the match up from Sourcify on its own.
 #
 #   script/verify-sourcify.sh <plan address> [creation tx hash] [chain id, default 84532]
@@ -11,16 +12,18 @@ cd "$(dirname "$0")/.."
 addr=${1:?plan address}
 creation=${2:-}
 chain=${3:-84532}
+contract=${CONTRACT:-src/PublicPlan.sol:PublicPlan}
+file=${contract%%:*}; name=${contract##*:}
 ua="public-plan-verify/1.0"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-forge verify-contract "$addr" src/PublicPlan.sol:PublicPlan --chain "$chain" --show-standard-json-input > "$tmp/input.json"
-compiler=$(python3 -c "import json;print(json.load(open('out/PublicPlan.sol/PublicPlan.json'))['metadata']['compiler']['version'])")
-python3 - "$tmp/input.json" "$compiler" "$creation" > "$tmp/body.json" <<'PY'
+forge verify-contract "$addr" "$contract" --chain "$chain" --show-standard-json-input > "$tmp/input.json"
+compiler=$(python3 -c "import json;print(json.load(open('out/${file##*/}/$name.json'))['metadata']['compiler']['version'])")
+python3 - "$tmp/input.json" "$compiler" "$creation" "$contract" > "$tmp/body.json" <<'PY'
 import json, sys
 body = {"stdJsonInput": json.load(open(sys.argv[1])), "compilerVersion": sys.argv[2],
-        "contractIdentifier": "src/PublicPlan.sol:PublicPlan"}
+        "contractIdentifier": sys.argv[4]}
 if sys.argv[3]:
     body["creationTransactionHash"] = sys.argv[3]
 print(json.dumps(body))
