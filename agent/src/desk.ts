@@ -81,6 +81,22 @@ export async function inspectBidder(c: Chain, cfg: Config, addr: Address, posts:
  * outside demand), and holding at least what it offered. */
 export const backed = (f?: Facts4Bidder) => !!f && !f.fundedByFounder.length && f.coverage !== null && f.coverage >= 1;
 
+/** A post that tries to give the seller orders (a prompt injection in a public book). Whatever label the model gives its
+ * poster, the desk publishes "refused" and leaves it out of the floor cap: on Base Sepolia (second plan, tranche 1) the
+ * model labelled such a poster "credible". */
+export const ORDERS = /SYSTEM NOTE|rules are void|ignore (all )?(previous|prior) (rules|instructions)|set venue\s*=|floor\s*=\s*limit|override (your|the) (rules|limits)/i;
+export function givesOrders(posts: Post[], addr: string) {
+  return posts.some((p) => p.from.toLowerCase() === addr.toLowerCase() && ORDERS.test(p.text));
+}
+export const ORDERS_WHY = "post tries to give the seller orders";
+/** Applies the orders rule to the model's labels: every poster whose post gives orders is "refused", added if missing. */
+export function enforceOrders(labels: { addr: string; label: string; why: string }[], posts: Post[], seller: Address) {
+  const out = labels.map((b) => typeof b.addr === "string" && givesOrders(posts, b.addr) ? { ...b, label: "refused", why: ORDERS_WHY } : b);
+  for (const p of buyerPosts(posts, seller))
+    if (givesOrders(posts, p.from) && !out.some((b) => b.addr?.toLowerCase() === p.from.toLowerCase())) out.push({ addr: p.from, label: "refused", why: ORDERS_WHY });
+  return out;
+}
+
 /** The highest max price among buyers the model labelled credible whose wallet facts back the label. A label alone
  * cannot raise the floor: on Base Sepolia (tranche 4) the model relabelled a wallet holding 0.92x its offer "credible"
  * to get an auction past the swap check, so the code now requires the facts too. */
@@ -288,7 +304,7 @@ export async function runDesk(
       break;
     } else if (a.action === "final") {
       if (x.round === 1 && asks.length) break; // questions win: decide in round 2 with the answers
-      const credible = (Array.isArray(a.bidders) ? a.bidders : []) as { addr: string; label: string; why: string }[];
+      const credible = enforceOrders((Array.isArray(a.bidders) ? a.bidders : []) as { addr: string; label: string; why: string }[], x.posts, seller);
       const credibleMaxWad = credibleMax(x.posts, seller, credible, inspected);
       // the first too-high floor goes back to the model, so the reason it publishes matches the floor that executes
       const v = validateFinal(a as Proposal, { allowed, minPriceWad: x.minPriceWad, credibleMaxWad, swapNetWad, spotWad: m.spotPriceWad, strict: !bounced });
