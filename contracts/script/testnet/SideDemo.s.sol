@@ -264,6 +264,18 @@ contract SideDemo is Script, PlanSetup {
         console.log("account still holds", accountBefore);
     }
 
+    // ---------- side-3 (scripts/testnet/halt-demo.sh): the emergency stop ----------
+
+    /// Prints the calldata of sellBySwap for one full tranche (0.3% pool, minOut 0, so the plan's limit applies),
+    /// signed by the side agent key now. Not broadcast: the shell sends it, so the attempt after halt() lands on chain.
+    function swapCalldata() external {
+        _load();
+        PublicPlan p = PublicPlan(payable(vm.envAddress("SIDE_PLAN")));
+        require(p.agent() == vm.addr(agentPk) && p.account() == address(account), "not the side plan");
+        EngineBlox.MetaTransaction memory m = _signedTransfer(account, agentPk, p.token(), address(p), p.trancheMax());
+        console.log("calldata", vm.toString(abi.encodeCall(PublicPlan.sellBySwap, (m, 3000, 0, vm.envString("REASON")))));
+    }
+
     // ---------- item 2: a CCA auction on the current PublicPlan ----------
 
     function plan() external {
