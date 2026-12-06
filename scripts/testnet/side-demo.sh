@@ -8,7 +8,7 @@
 #      check the release time, by design (EngineBlox._txApprovalWithMetaTx); the direct path does (txDelayedApproval).
 #   2. a Uniswap CCA auction on the current PublicPlan: the plan is deployed and adopted as the account's only
 #      broadcaster, the side agent key sells tranche 1 by sellByAuction at a floor above the limit (operator-run, not a
-#      model decision), the team's bidder wallet bids above the floor, anyone settles, the bidder exits and claims.
+#      model decision), the founder's bidder wallet bids above the floor, anyone settles, the bidder exits and claims.
 # Run one step at a time, in this order:
 #   setup  held  refuse  approve  plan  auction  bid  settle  claim  summary
 # Env: RPC; TEST_PK (the founder) and SIDE_{AGENT,REVIEWER,SETUP}_PK/_ADDR, SIDE_RECOVERY_ADDR
@@ -159,7 +159,7 @@ held)
   id=$(echo "$o" | awk '/held txId/{print $NF}') rel=$(echo "$o" | awk '/releaseTime/{print $NF}')
   [[ -n $id ]] || { echo "no txId"; exit 1; }
   put heldTxId=$id heldReleaseTime=$rel heldTo=$to heldAmount=$amt
-  bnote SideDemo.s.sol/held "agentHeld|HELD: the side agent key files a transfer of 1,000 side tokens to $to (the team's bidder wallet) with executeWithTimeLock; Bloxchain holds it as txId $id, PENDING until releaseTime $rel (unix), 86400 s later"
+  bnote SideDemo.s.sol/held "agentHeld|HELD: the side agent key files a transfer of 1,000 side tokens to $to (the founder's bidder wallet) with executeWithTimeLock; Bloxchain holds it as txId $id, PENDING until releaseTime $rel (unix), 86400 s later"
   ;;
 
 refuse)
@@ -223,8 +223,8 @@ bid)
   price=$(python3 -c "print($fq + $fq // 100 * $ticks)")
   [[ $(cast code $auction --rpc-url $R) != 0x ]] || { echo "no auction contract at $auction"; exit 1; }
   cast call $auction "submitBid(uint256,uint128,address,bytes)(uint256)" $price $wei $bidder 0x --value $wei --from $bidder --rpc-url $R >/dev/null
-  section "2. The team's bidder wallet bids"
-  send bidderBid1 "BID (the team's own bidder wallet $bidder, a team wallet, not an outside buyer): $(python3 -c "print($wei/1e18)") ETH in the side plan's CCA auction, $ticks ticks over the floor (max $(python3 -c "print(($price*10**18>>96)/1e12)") ETH per 1M)" \
+  section "2. The founder's bidder wallet bids"
+  send bidderBid1 "BID (the founder's own bidder wallet $bidder, a founder's test wallet, not an outside buyer): $(python3 -c "print($wei/1e18)") ETH in the side plan's CCA auction, $ticks ticks over the floor (max $(python3 -c "print(($price*10**18>>96)/1e12)") ETH per 1M)" \
     $PP_BIDDER_PK $auction $(cast calldata "submitBid(uint256,uint128,address,bytes)" $price $wei $bidder 0x) $wei
   h=$(tail -1 $txs | cut -d' ' -f2)
   id=$(cast receipt $h --json --rpc-url $R | python3 -I -c "
@@ -264,8 +264,8 @@ claim)
   auction=$(get auction) id=$(get bidId) token=$(get token) bidder=$(get bidder)
   b0=$(tok $token $bidder)
   section "2. The bidder exits and claims"
-  send bidderExit1 "the team's bidder wallet exits its bid $id (exitBid): unspent ETH back" $PP_BIDDER_PK $auction $(cast calldata "exitBid(uint256)" $id)
-  send bidderClaim1 "the team's bidder wallet claims its tokens for bid $id (claimTokens)" $PP_BIDDER_PK $auction $(cast calldata "claimTokens(uint256)" $id)
+  send bidderExit1 "the founder's bidder wallet exits its bid $id (exitBid): unspent ETH back" $PP_BIDDER_PK $auction $(cast calldata "exitBid(uint256)" $id)
+  send bidderClaim1 "the founder's bidder wallet claims its tokens for bid $id (claimTokens)" $PP_BIDDER_PK $auction $(cast calldata "claimTokens(uint256)" $id)
   got=$(python3 -c "print($(tok $token $bidder) - $b0)")
   [[ $got != 0 && $got != -* ]] || { echo "claimTokens paid nothing"; exit 1; }
   put bidderTokens=$got
@@ -281,7 +281,7 @@ for k, what in [("account", "side governed account (BasicFactory clone)"), ("pla
                 ("token", "side test token"), ("pool", "side Uniswap v3 pool"), ("auction", "CCA auction for tranche 1"),
                 ("owner", "founder (the same test wallet as the other deployments)"), ("agent", "side agent key"),
                 ("reviewer", "side reviewer key"), ("setup", "side setup broadcaster"), ("recovery", "side recovery"),
-                ("bidder", "the team's bidder wallet (a team wallet)")]:
+                ("bidder", "the founder's bidder wallet (a founder's test wallet)")]:
     if d.get(k):
         print(f"- {what}: {ex}/address/{d[k]}")
 PY

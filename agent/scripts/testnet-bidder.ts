@@ -27,7 +27,7 @@ const wethAbi = parseAbi(["function withdraw(uint256)"]);
 const cfg = loadConfig();
 if (!process.env.PP_BIDDER_PK) throw new Error("PP_BIDDER_PK not set");
 const c = personaChain(cfg, process.env.PP_BIDDER_PK as Hex);
-const WHO = process.env.BIDDER_WHO ?? "the team's own wallet funded by the founder"; // e.g. the faucet-funded team wallet
+const WHO = process.env.BIDDER_WHO ?? "the founder's own wallet funded by the founder"; // e.g. the faucet-funded test wallet
 setTxHeader(`Test bidder on ${cfg.name}: ${WHO}`);
 await assertChain(c, cfg);
 const me = c.signer.address;

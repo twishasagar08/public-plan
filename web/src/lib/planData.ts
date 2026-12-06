@@ -384,7 +384,7 @@ export const roundingDetail = (d: Pick<PlanData, "rounding" | "sales" | "testnet
  *  the tranche time, so a sale normally lands within minutes of it. */
 export const DUE_GRACE_SEC = 15 * 60;
 /** The next-tranche figure. Past the grace, a live read says how long the tranche has been due and that the agent (a
- *  process on the team's laptop) has not sold it yet; a saved read does not, since the tranche may have sold since. */
+ *  process on the founder's laptop) has not sold it yet; a saved read does not, since the tranche may have sold since. */
 export function nextWords(d: PlanData, now: number, short = false) {
   if (finished(d)) return "done";
   const due = d.nextAt - now;
@@ -394,7 +394,7 @@ export function nextWords(d: PlanData, now: number, short = false) {
   if (!late) return short ? "due" : "due now";
   const h = Math.floor(-due / 3600), m = Math.floor((-due % 3600) / 60);
   const since = h ? `${h}h ${m}m` : `${m}m`;
-  return short ? `due since ${since}` : `due since ${since}, waiting for the agent (runs on the team's laptop)`;
+  return short ? `due since ${since}` : `due since ${since}, waiting for the agent (runs on the founder's laptop)`;
 }
 
 /** The plan has nothing left to sell: by its token budget where the contract keeps one, else by its tranche count. */

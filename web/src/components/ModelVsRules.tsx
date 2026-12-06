@@ -79,7 +79,7 @@ export default function ModelVsRules({ d }: { d: PlanData }) {
     return rowsFor(label, { ...read, explorer: read.explorer ?? d.explorer }, plans.plans[name]?.agent ?? []);
   });
   if (!rows.length) return null;
-  // said only while it is true: every bid in these plans' auctions came from one of the team's own named wallets
+  // said only while it is true: every bid in these plans' auctions came from one of the founder's own named wallets
   const bids = order.flatMap((n) => (d.run === n ? d : saved[n])?.bids ?? []);
   const ours = bids.length > 0 && bids.every((b) => d.personas?.[b.owner.toLowerCase()]);
   return (
@@ -104,7 +104,7 @@ export default function ModelVsRules({ d }: { d: PlanData }) {
       <p className="muted small">
         The rules' choice is the line the agent writes into each sale's on-chain reason ("Rules would: …"), worked out by the same
         fixed rules before the model answers. Who decided and the swap quote at decision time come from the agent's own record
-        (deployments/*.agent.json). A row is added as each tranche sells.{ours ? " Every auction bid so far came from one of the team's own demo wallets, so these test the desk, not a real market." : ""}
+        (deployments/*.agent.json). A row is added as each tranche sells.{ours ? " Every auction bid so far came from one of the founder's own demo wallets, so these test the desk, not a real market." : ""}
       </p>
     </div>
   );

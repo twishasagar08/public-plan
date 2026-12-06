@@ -105,7 +105,7 @@ A second side account, NOT the live plan's account (deployments/base-sepolia-2.*
 (deployments/base-sepolia-side.*). Its broadcaster stays the side setup key: no plan is adopted here. Same side keys
 (side agent, reviewer, setup broadcaster, recovery) and the same founder test wallet; it reuses the first side demo's
 test token and Uniswap v3 pool. The sale decision is the model's (OpenAI gpt-5.4-mini, agent/src/held.ts); the hold is
-a fixed rule in code; the operator chose the buyer (the team's own bidder wallet), the tranche sizes, the offered prices,
+a fixed rule in code; the operator chose the buyer (the founder's own bidder wallet), the tranche sizes, the offered prices,
 the rule's thresholds, and which case the reviewer approves and which it cancels. The buyer's "offer" is an operator
 input written into the prompt: that wallet posted no offer on chain and paid nothing. The reviewer key is a team key.
 This is the token leg only: no payment is part of it.
@@ -192,8 +192,8 @@ d, ex = json.load(open(sys.argv[1])), sys.argv[2]
 print("\n### Addresses (chain 84532, side demo 2)")
 for k, what in [("account", "side-2 governed account (BasicFactory clone)"), ("token", "side test token (from the first side demo)"),
                 ("pool", "side Uniswap v3 pool (from the first side demo)"), ("owner", "founder (the same test wallet as the other deployments)"),
-                ("agent", "side agent key"), ("reviewer", "side reviewer key (a team key)"), ("setup", "side setup broadcaster"),
-                ("recovery", "side recovery"), ("caseATo", "named buyer: the team's bidder wallet (a team wallet)")]:
+                ("agent", "side agent key"), ("reviewer", "side reviewer key (a founder's key)"), ("setup", "side setup broadcaster"),
+                ("recovery", "side recovery"), ("caseATo", "named buyer: the founder's bidder wallet (a founder's test wallet)")]:
     if d.get(k):
         print(f"- {what}: {ex}/address/{d[k]}")
 PY

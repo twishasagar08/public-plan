@@ -38,7 +38,7 @@ https://sepolia.basescan.org/tx/0x13d400d8f19ced2ac8c5dedbe67a4feaeb500e6f9b4dcd
 So did tranche 3 (swap after code refused three auction proposals, 0.000949 WETH, 12.1% over the limit):
 https://sepolia.basescan.org/tx/0x861e007c98ff2f6a4170a67be8d6cf3f637dec0124ceff80d7573eac37594eba
 
-Read with care: every buyer and bidder on Base Sepolia is the team's own wallet, funded by the founder. Two model
+Read with care: every buyer and bidder on Base Sepolia is the founder's own wallet, funded by the founder. Two model
 labels on chain are ones the code now overrides: tranche 1's VERDICT calls that orders-giving poster "credible" (now
 always refused, commit 06bc889), and tranche 2's calls a wallet holding 0.869x its offer "credible" (now "credible" only
 for a wallet that holds what it offered and was not founder-funded, commit 320ce77). Tranche 3's VERDICT calls the demo
@@ -47,7 +47,7 @@ process started before commit 362abd1, when the check missed plain ETH sends. Fr
 Blockscout and flags all three demo buyers as founder-funded:
 https://sepolia.basescan.org/tx/0x74928b044dad34b71eb9916afb942da58e038ded4d7193b39d67e0de7e56ea61
 The live plan's agent chose swaps for tranches 1-3 and Uniswap CCAs for tranches 4-6 (floors 1.20x, 1.20x, 1.27x the limit).
-Every CCA bidder was a team or team-linked wallet that the buyer check mislabelled credible; the current desk lists them
+Every CCA bidder was a founder's own or founder-linked wallet that the buyer check mislabelled credible; the current desk lists them
 as the founder's side and would have swapped all three.
 The current contract's CCA path ran on chain in the operator-run side demo below. The full account of every run is in docs/runs.md.
 
@@ -55,7 +55,7 @@ Side demo (operator-run, on a separate Bloxchain account with fresh keys, not th
 was held by the timelock, the reviewer's direct early approval was refused on chain (BeforeReleaseTime), and the
 reviewer's signed meta-approval settled it early. Bloxchain's meta-transaction path skips the release time by design, so
 this is not a completed 1-day wait, and the held operation was a token transfer with no payment. On the same account a plan from the current PublicPlan.sol sold
-tranche 1 through a Uniswap CCA auction (floor 1.06x the limit), which the team's own bidder wallet bid into; it settled with 0.0006 ETH raised and
+tranche 1 through a Uniswap CCA auction (floor 1.06x the limit), which the founder's own bidder wallet bid into; it settled with 0.0006 ETH raised and
 6,686 tokens sold, above tokens sold x limit, and the unsold 3,314 went back to the account. Every transaction is in deployments/base-sepolia-side.links.md.
 
 Side demo 2 (a second side account, not the live plan): the model (OpenAI gpt-5.4-mini) decided three times to sell a tranche
@@ -104,7 +104,7 @@ Known limits, stated in the README: the agent key decides timing and venue withi
 selling but does not force it, and tranches fall due only while the team runs the agent; the limit price is a floor, not
 a market price; after the withdraw timelock the owner chooses where ETH goes (Bloxchain 2.0.0 does not whitelist
 native-transfer recipients); the founder-funding check missed plain ETH sends, which is how the demo wallets were funded, until tranche 4 of the live plan (it now reads them through Blockscout);
-every Base Sepolia buyer is a team wallet and the pool is the founder's liquidity; no approve-after-hold has completed on
+every Base Sepolia buyer is a founder's test wallet and the pool is the founder's liquidity; no approve-after-hold has completed on
 chain yet, because the 1-day minimum timelock releases after the deadline (the first is the first plan's plan change,
 txId 5, at 6 Dec 18:50:11 UTC; the approve leg is fork-tested in test_ownerWithdrawsProceedsAfterTheTimelock and
 test_planChangeWaitsForCoolingOff, and both
@@ -113,7 +113,7 @@ executed); the live plan's sales still go straight through its plan (the sensiti
 only, where the reviewer cancelled two model-decided sales during their hold; a third was settled early by a meta-approval,
 and as a token transfer with no payment it gave 15,000 tokens away); the live plan has no emergency stop (it has sold
 out, 6 of 6); halt() is in the current source and was proven in side demo 3; the agent runs
-on the team's laptop, with no hosted runner, so two runners never share one key.
+on the founder's laptop, with no hosted runner, so two runners never share one key.
 
 **How it's made:**
 - Contracts (Solidity, Foundry): `PublicPlan.sol` is the only broadcaster of a Bloxchain BasicAccount. It relays

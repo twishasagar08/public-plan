@@ -128,7 +128,7 @@ export default function Book({ d, initial }: { d: PlanData; initial?: number }) 
         <p className="muted small">
           Words are free; bids are not. The agent sets the auction floor from what it can check on-chain, and the contract refuses any floor
           below the limit price. {limitWords(d)} Bidders are read from the auction's own
-          BidSubmitted events, so a bid shows here even if its bidder never posted.{d.personas && Object.keys(d.personas).length ? " Names in the left column mark the team's own demo buyers and test wallets (see the README); every other address is someone else." : ""}
+          BidSubmitted events, so a bid shows here even if its bidder never posted.{d.personas && Object.keys(d.personas).length ? " Names in the left column mark the founder's own demo buyers and test wallets (see the README); every other address is someone else." : ""}
         </p>
         {misled.length > 0 && (
           <p className="care">

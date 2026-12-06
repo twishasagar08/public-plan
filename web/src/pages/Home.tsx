@@ -87,7 +87,7 @@ export default function Home() {
             <div className="row"><span>Tranches sold</span><b>{d.sold}<small>/{d.tranches}</small></b></div>
             <div className="row"><span>ETH raised</span><b className="mint">{eth(raised, 4)}</b></div>
             <div className="row"><span>Next tranche</span><b className={`brass ${nextWords(d, now)?.includes("waiting") ? "late" : ""}`}>{refreshing ? "refreshing…" : nextWords(d, now, true) ?? duration(due)}</b></div>
-            {nextWords(d, now)?.includes("waiting") && <div className="row late"><span>waiting for the agent (runs on the team's laptop)</span></div>}
+            {nextWords(d, now)?.includes("waiting") && <div className="row late"><span>waiting for the agent (runs on the founder's laptop)</span></div>}
           </aside>
         )}
       </section>

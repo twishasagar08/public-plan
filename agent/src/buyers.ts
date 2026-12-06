@@ -131,7 +131,7 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
       const text = await words(b, "Write your opening offer for this tranche.", nums);
       if (text) { // no words this pass: post next pass, but still bid below
         sent.add(offerKey);
-        await post(c, cfg, t, text, offerWei, priceWad, { label: `${b.name}Offer${t + 1}`, what: `OFFER (demo ${b.name}, the team's own wallet funded by the founder) for tranche ${t + 1}: ${nums}; "${text.slice(0, 140)}"` });
+        await post(c, cfg, t, text, offerWei, priceWad, { label: `${b.name}Offer${t + 1}`, what: `OFFER (demo ${b.name}, the founder's own wallet funded by the founder) for tranche ${t + 1}: ${nums}; "${text.slice(0, 140)}"` });
         log(`offered: ${text}`);
       }
     }
@@ -143,7 +143,7 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
       const text = await words(b, `The seller asked you in public: "${asked.slice(0, 300)}". Answer it in your own style.`, nums);
       if (text) {
         sent.add(answerKey);
-        await post(c, cfg, t, text, offerWei, priceWad, { label: `${b.name}Answer${t + 1}`, what: `ANSWER (demo ${b.name}, the team's own wallet funded by the founder) for tranche ${t + 1}: "${text.slice(0, 140)}"` });
+        await post(c, cfg, t, text, offerWei, priceWad, { label: `${b.name}Answer${t + 1}`, what: `ANSWER (demo ${b.name}, the founder's own wallet funded by the founder) for tranche ${t + 1}: "${text.slice(0, 140)}"` });
         log(`answered: ${text}`);
       }
     }
@@ -167,7 +167,7 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
       if (!bid) { log(`no bid in ${auction.slice(0, 8)} (brief says no)`); continue; }
       sent.add(`${me}:bid:${auction}`);
       const hash = await c.wallet.writeContract({ address: auction, abi: ccaAbi, functionName: "submitBid", args: [bid.price, bid.value, me, "0x"], value: bid.value });
-      await confirmed(c, cfg, `${b.name}Bid${n}`, `BID (demo ${b.name}, the team's own wallet funded by the founder): ${formatEther(bid.value)} ETH in the CCA auction for tranche ${n}`, hash);
+      await confirmed(c, cfg, `${b.name}Bid${n}`, `BID (demo ${b.name}, the founder's own wallet funded by the founder): ${formatEther(bid.value)} ETH in the CCA auction for tranche ${n}`, hash);
       log(`bid ${(Number(bid.value) / 1e18).toPrecision(3)} ETH in ${auction.slice(0, 8)}`);
       continue;
     }
@@ -217,7 +217,7 @@ function claimedText(r: { logs: Log[] }) {
 /** Runs every persona whose key is set, once. */
 export async function runBuyers() {
   const cfg = loadConfig();
-  setTxHeader(`Demo buyer personas on ${cfg.name}: the team's own wallets, funded by the founder (buyer model ${llmIdentity({ provider: process.env.BUYER_PROVIDER ?? "groq", model: process.env.BUYER_MODEL }).model})`);
+  setTxHeader(`Demo buyer personas on ${cfg.name}: the founder's own wallets, funded by the founder (buyer model ${llmIdentity({ provider: process.env.BUYER_PROVIDER ?? "groq", model: process.env.BUYER_MODEL }).model})`);
   const first = BRIEFS.map((b) => process.env[b.env]).find(Boolean) as Hex | undefined;
   if (first) await assertChain(personaChain(cfg, first), cfg); // never post or bid on another chain than the deployment's
   for (const b of BRIEFS) {

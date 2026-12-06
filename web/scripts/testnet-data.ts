@@ -132,7 +132,7 @@ for (const p of present) {
     rounding: p.rounding,
     plan: String(net.deployment.plan),
     ...(fresh ? { sold: fresh.sold, tranches: fresh.tranches } : {}),
-    // the team's own demo wallets for this run, when the deployment record names them
+    // the founder's own demo wallets for this run, when the deployment record names them
     ...(net.deployment.personas && typeof net.deployment.personas === "object" ? { personas: net.deployment.personas as unknown as Record<string, string> } : {}),
     agent: agentNotes(p.name),
   };

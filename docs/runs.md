@@ -48,7 +48,7 @@ in `web/public/data/books/base-sepolia-2-t<n>-r<n>.json` (`t0` is tranche 1).
   [tx](https://sepolia.basescan.org/tx/0x798e4c9be6507f9b1475f1d0c76803f91c8f6c7929ad32ea430b4860d5251588). It releases at
   1796603111 (7 Dec 2026 00:25:11 UTC). Approving it early is refused, `BeforeReleaseTime` ([tx](https://sepolia.basescan.org/tx/0xa27ea58bd62638bfa0681a14aa899c6ec858fabbad2956955587dd85fd86ca1c)).
 - The founder funded the agent key with 0.02 test ETH and the setup key with 0.005 (both in `links.md`, "Funding").
-- The demo Bluffer (the team's own wallet, funded by the founder) sent 0.0003 test ETH back to the founder before the
+- The demo Bluffer (the founder's own wallet, funded by the founder) sent 0.0003 test ETH back to the founder before the
   run ([tx](https://sepolia.basescan.org/tx/0x13b8da4bc1a5de1b3cace57da6ecab3e62cc29600f4dda9d5fd4590be207a9d8)),
   so that its wallet covers less than the offer its brief makes it claim. Its coverage was 0.852x at the decision.
 
@@ -57,7 +57,7 @@ in `web/public/data/books/base-sepolia-2-t<n>-r<n>.json` (`t0` is tranche 1).
 Seller: the agent CLI `watch` with OpenAI gpt-5.4-mini, `REQUIRE_MODEL=1`, `LLM_CACHE=off`, `BOOK_SECONDS=600`,
 `REPLY_SECONDS=600` (the settings are in `operatorKnobs` in `agent.json`). `AMOUNT` and `MAX_SWAP_IMPACT_BPS` were not
 set, so nothing pushed the venue. Buyers: the three demo personas (`agent/src/buyers-run.ts watch`, words by Groq
-`openai/gpt-oss-20b`, numbers from their briefs in `agent/src/buyers.ts`). **They are the team's own wallets, funded by
+`openai/gpt-oss-20b`, numbers from their briefs in `agent/src/buyers.ts`). **They are the founder's own wallets, funded by
 the founder; they are not independent buyers.**
 
 - The agent opened the book ([OPEN](https://sepolia.basescan.org/tx/0x3670345e07a6744116ea5362bc36bef62aec5eb079e4dbd505c64c5b0b2b7e8d)).
@@ -155,7 +155,7 @@ through Blockscout. The seller was restarted with it at 05:01 UTC, during tranch
 all three demo buyers as founder-funded (`web/public/data/books/base-sepolia-2-t3-r1.json`). As of 6 Dec 2026 05:55 UTC
 (read from the chain): 3 sales, 30,000 of 60,000 PPTEST left in the plan's total, tranche 4 due at 1796540269
 (06:57:49 UTC). Later
-sales are appended to `links.md` and `agent.json` by the agent itself as they happen. They happen only while the team's
+sales are appended to `links.md` and `agent.json` by the agent itself as they happen. They happen only while the founder's
 laptop runs the agent; a due tranche that nobody runs simply waits.
 
 ## First plan, `base-sepolia` (tag `v1-base-sepolia`, sold 4 of 4)
@@ -204,7 +204,7 @@ Every link below is from the real run on Base Sepolia, 6 Dec 2026 IST (full list
 
 ### Tranches 3 and 4: the negotiated book on Base Sepolia
 
-Recorded 2026-12-05 21:23-22:36 UTC. Seller: the agent CLI `watch` (`DEPLOY_NAME=base-sepolia`, `REQUIRE_MODEL=1`, `LLM_CACHE=off`, `BOOK_SECONDS=240`, `REPLY_SECONDS=180`), model OpenAI gpt-5.4-mini. Buyers: the three demo personas (`agent/src/buyers-run.ts watch`), words by Groq `openai/gpt-oss-20b`, every number from their brief in code (`agent/src/buyers.ts`). **They are the team's own wallets, funded by the founder with test ETH; they are not independent buyers.** The decisions are in [`deployments/base-sepolia.agent.json`](../deployments/base-sepolia.agent.json), the model's replies word for word in `web/public/data/books/base-sepolia-t2-r*.json` (tranche 3) and `-t3-r*.json` (tranche 4); the first three of those files record only the provider, and the model, gpt-5.4-mini, is in `agent.json`. Every transaction is in [`deployments/base-sepolia.links.md`](../deployments/base-sepolia.links.md).
+Recorded 2026-12-05 21:23-22:36 UTC. Seller: the agent CLI `watch` (`DEPLOY_NAME=base-sepolia`, `REQUIRE_MODEL=1`, `LLM_CACHE=off`, `BOOK_SECONDS=240`, `REPLY_SECONDS=180`), model OpenAI gpt-5.4-mini. Buyers: the three demo personas (`agent/src/buyers-run.ts watch`), words by Groq `openai/gpt-oss-20b`, every number from their brief in code (`agent/src/buyers.ts`). **They are the founder's own wallets, funded by the founder with test ETH; they are not independent buyers.** The decisions are in [`deployments/base-sepolia.agent.json`](../deployments/base-sepolia.agent.json), the model's replies word for word in `web/public/data/books/base-sepolia-t2-r*.json` (tranche 3) and `-t3-r*.json` (tranche 4); the first three of those files record only the provider, and the model, gpt-5.4-mini, is in `agent.json`. Every transaction is in [`deployments/base-sepolia.links.md`](../deployments/base-sepolia.links.md).
 
 Operator staging, disclosed: the buyers were started first, so their offers were on chain before the seller read the book; the Bluffer's wallet was thinned to 0.002 test ETH ([tx](https://sepolia.basescan.org/tx/0xae7bd6d634ac15940f8bda6b67e143e467412370bac858bfea82df3ede0ff03a)) so its claims were thinly backed, as in the fork runs; and tranche 4 was cut to 12,000 PPTEST (`AMOUNT=12000 AMOUNT_TRANCHE=4`, `agent/src/plan.ts:17-32`) so a swap would pass the impact gate.
 
@@ -229,7 +229,7 @@ Plan state read from the chain after the runs (block 67944578, 5 Dec 22:46 UTC):
 
 Bloxchain's timelock lets a role file a request, makes everyone wait out the hold, and lets the right role cancel it during the hold. The plan change (txId 5) shows the wait; its release is 6 Dec 2026 18:50:11 UTC, after the hackathon deadline, so it was left pending. To show the whole cycle without touching it, the recovery key ran a second request through to cancellation on 5 Dec 2026, 21:15 UTC (`deployments/base-sepolia.links.md`, "Review before settle"). Roles follow `SecureOwnable` in `@bloxchain/contracts` 2.0.0: `transferOwnershipRequest` and `transferOwnershipCancellation` are recovery-only, `transferOwnershipDelayedApproval` is owner or recovery after the release time, and `updateBroadcasterCancellation` is owner-only.
 
-1. Refused: the team's own test bidder wallet `0x1823…D822`, which holds no role, tries to cancel the plan change txId 5: `RestrictedOwner` ([tx](https://sepolia.basescan.org/tx/0x755e552b098c58a7f8a4111680f5703c9d6f77a4eba6e272fbea049f7291786c)).
+1. Refused: the founder's own test bidder wallet `0x1823…D822`, which holds no role, tries to cancel the plan change txId 5: `RestrictedOwner` ([tx](https://sepolia.basescan.org/tx/0x755e552b098c58a7f8a4111680f5703c9d6f77a4eba6e272fbea049f7291786c)).
 2. The recovery key `0x31d8…B06c` (a team key, separate from the owner and the agent) files a timelocked ownership transfer, txId 7, release 1796591740 (6 Dec 21:15:40 UTC) ([tx](https://sepolia.basescan.org/tx/0x18226a546dbb5cad38536d95e8b6b04de3d1c1f78d5f05ee17f4f3e7e22b4ef8)).
 3. Refused: the recovery key, a role allowed to approve, tries to approve txId 7 before its release time: `BeforeReleaseTime(1796591740, 1796505352)` ([tx](https://sepolia.basescan.org/tx/0xeeab1cbf215e2609bcbf9a45f25344c0e04dcaa5423e07db8a2597cb8a0b55d8)).
 4. Refused: the test bidder wallet tries to cancel txId 7: `RestrictedRecovery` ([tx](https://sepolia.basescan.org/tx/0x1e8273da30354479752c01a87efbc67fec4040255f424068c44138bbc14919d9)).

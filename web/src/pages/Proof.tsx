@@ -74,7 +74,7 @@ function DeployTxs({ x, run }: { x: string; run: string }) {
       <p className="muted small">
         From deployments/{run}.links.md: written by scripts/testnet/deploy.sh, then {run === "base-sepolia"
           ? "the AI agent's runs for tranches 2 to 4 and the governance hold-then-cancel (5 Dec 2026 UTC)"
-          : "each agent run and governance step"} added after it. The demo buyer personas and the recovery key are the team's own wallets, funded by the founder. The tranche 4 test bidder 0x3360…DCc9 is also the team's: it got a public-faucet drip relayed through the team account 0x3AaA… (tx 0xd8f6453c…), not founder money. None of these are independent buyers.
+          : "each agent run and governance step"} added after it. The demo buyer personas and the recovery key are the founder's own wallets, funded by the founder. The tranche 4 test bidder 0x3360…DCc9 is also the founder's: it got a public-faucet drip relayed through the team account 0x3AaA… (tx 0xd8f6453c…), not founder money. None of these are independent buyers.
       </p>
       <ol>
         {net.txs.map((t) => (
@@ -133,7 +133,7 @@ const V4: [kind: "refused" | "allowed" | "step", label: string, hash: string][] 
   ["step", "PlanGuardHook is deployed through the CREATE2 deployer at a mined salt, so its address grants beforeSwap and afterSwap only (Sourcify exact match)", "0xd84aa7f1c4744a92e9be784190166a270cfef785d6ca90395be8f45f08fe5ad2"],
   ["step", "A v4 pool, native ETH / a fresh test token, is initialized with the hook at 1,000,000 tokens per ETH", "0x2f4331d436bddbc6e33735f2d7780d98a6aba1d178d88dd405056432538b0479"],
   ["step", "Liquidity is added: about 0.0098 ETH and 9,900 tokens", "0x030f4c6d88db9be14a1b71c2c428e920a1bb407ca1e2cdf6a6814e337a0204fe"],
-  ["allowed", "An ordinary trader (a team key) buys tokens for 0.0005 ETH: the hook does not restrict other traders", "0x90aca085995f698057b829786b7506324876df11cf067e4bc60cfcbdd1793f2e"],
+  ["allowed", "An ordinary trader (a founder's key) buys tokens for 0.0005 ETH: the hook does not restrict other traders", "0x90aca085995f698057b829786b7506324876df11cf067e4bc60cfcbdd1793f2e"],
   ["refused", "The plan side sells 7,000 tokens, over the 6,000 tranche: OffPlan(\"tranche too big\")", "0x4a475a487eb179bc8b6903c69901a8e3a5e1b487001e11513c7235b2bcfb60cb"],
   ["refused", "The plan side sells 5,000 tokens, which would push the pool under the plan's limit: OffPlan(\"below limit price\"), refused after the swap", "0xc5b929a2610b3508181dcf2d2905ec57673ca5d1535b0d8fa3026d89fcc49b2b"],
   ["allowed", "The plan side sells 500 tokens inside the plan: PlanSale, about 1.01e-6 ETH per token, above the 0.8e-6 limit", "0x24e0d54563fb3b36ceedb16877853acffee8839f53ee838ea6282db023e93ae9"],
@@ -179,7 +179,7 @@ const HELD: [kind: "held" | "reason" | "refused" | "allowed" | "cancelled" | "st
   ["held", "Model-decided sale, held: gpt-5.4-mini decides to sell 15,000 tokens at 0.1 ETH per 1M; the rule trips (1.5% of pool depth), so the side agent key files it with executeWithTimeLock as txId 6", "0xb5ffb779be9777e28ad1e7a13b08754daee7eea477645fbe05cb803f2d555460"],
   ["reason", "The model's reason for txId 6, on chain as the calldata of a memo from the side agent key", "0x4a628b59ce452aeb55c891ad14625f81023288269aeab0005c301fc8f350e7ef"],
   ["refused", "The reviewer key approves txId 6 directly before its release: BeforeReleaseTime", "0xdfe3e4574fb448c8d0842f2a98c48e4c66f27793bfac118ffa1bcfea36d9caef"],
-  ["allowed", "Not a review approval: the reviewer's signed meta-approval (Bloxchain's documented delegated approval path; the direct early approval is refused) settles txId 6 about a day before the release; it is a token transfer only, so 15,000 tokens went to the team's bidder wallet and nothing was paid for them", "0xa443e277e2764aebdc16469d5d74c3fca7952f4f4f6cfa3cbd3742ab5c59baab"],
+  ["allowed", "Not a review approval: the reviewer's signed meta-approval (Bloxchain's documented delegated approval path; the direct early approval is refused) settles txId 6 about a day before the release; it is a token transfer only, so 15,000 tokens went to the founder's bidder wallet and nothing was paid for them", "0xa443e277e2764aebdc16469d5d74c3fca7952f4f4f6cfa3cbd3742ab5c59baab"],
   ["held", "Model-decided sale, held: gpt-5.4-mini decides to sell 12,000 tokens at 0.099 ETH per 1M; the rule trips (1.2% of pool depth, 4.63% above the limit), filed as txId 7", "0x9680e2535cf6a14e84b25e5db86690ac948df2fa56618f3cdaaccfe0b9d63ca1"],
   ["reason", "The model's reason for txId 7, on chain as the calldata of a memo from the side agent key", "0x026f99bddff2ad6eb50e0535e5ff5f86d380c93836650e68556001c5fae793b1"],
   ["cancelled", "Reviewer cancelled: the reviewer key cancels txId 7 during its hold; CANCELLED, the buyer gets nothing, the tokens stay in the account", "0x74384e2ac2a5631a58867188ba489d27e17a4fc3df52726839895025f939e285"],
@@ -194,7 +194,7 @@ function HeldSale() {
         A second side account, not the live plan's. The model (OpenAI gpt-5.4-mini) decides whether to sell a tranche to a named
         buyer. A fixed rule in code (more than 1% of the pool's depth, or a price within 5% of the limit) holds the sale: the side
         agent key files it through Bloxchain's executeWithTimeLock, and the model's reason goes on chain. The operator chose the
-        buyer (the team's own bidder wallet), the sizes, the prices, the thresholds, and which sale the reviewer (a team key)
+        buyer (the founder's own bidder wallet), the sizes, the prices, the thresholds, and which sale the reviewer (a founder's key)
         approves or cancels. The buyer's offer is an operator input written into the prompt: that wallet posted no offer on
         chain and paid nothing. Only the token leg runs. The review evidence is the cancel (txId 7, and a second cancel, case C,
         in deployments/base-sepolia-side2.links.md) and the refused direct early approval (BeforeReleaseTime). Case A is not a

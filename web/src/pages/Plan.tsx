@@ -249,7 +249,7 @@ function refusalSenders(d: PlanData) {
     if (x === d.agent.toLowerCase()) return "the agent key (operator probes, not model decisions)";
     const role = d.governance?.roles.find((r) => r.wallets.some((w) => w.toLowerCase() === x));
     if (role?.name === "RECOVERY_ROLE") return "the recovery key";
-    if (d.personas?.[x]) return `the team's own wallet "${d.personas[x]}"`;
+    if (d.personas?.[x]) return `the founder's own wallet "${d.personas[x]}"`;
     return short(a);
   };
   const who = [...new Set(rs.map((r) => name(r.from!)))];

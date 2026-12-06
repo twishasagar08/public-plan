@@ -120,7 +120,7 @@ one per 24 hours):
   `updateBroadcasterCancellation(5)`. Its proceeds have no way out of the account.
 - **Second plan (`base-sepolia-2`, live).** No script sold a tranche. Auctions must last 5,000 to 50,000 blocks (about
   17 minutes to 2.8 hours). Its plan change (txId 6) releases at 1796603111 (7 Dec 2026 00:25:11 UTC) and the owner's
-  withdraw request (txId 8) at 1796605049 (7 Dec 2026 00:57:29 UTC). The agent runs on the team's laptop; a tranche that
+  withdraw request (txId 8) at 1796605049 (7 Dec 2026 00:57:29 UTC). The agent runs on the founder's laptop; a tranche that
   falls due while it is not running waits.
 
 Full accounts of every run are in [`runs.md`](runs.md).
