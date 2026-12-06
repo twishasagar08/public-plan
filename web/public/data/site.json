@@ -43,7 +43,13 @@
     "0xb3bf2386e4788f8801a17d5b42048dc569b49b0a": "Manipulator (team demo buyer)",
     "0xf0e2452537d210b828d68be9a1e2eea06f1b955b": "Outside test (posted by hand)",
     "0x18238b0ac0e59da84bf95c82d451bbcd81e5d822": "Test bidder (founder-funded)",
-    "0x3360e68e600312a1222d28bc9566bafa1115dcc9": "Team bidder (faucet-funded, not by the founder)"
+    "0x3360e68e600312a1222d28bc9566bafa1115dcc9": "Team bidder (faucet-funded, not by the founder)",
+    "0x841b20ee52f8ea9b5da7ebd8e7300e348767f15f": "Test wallet (team-account-funded)",
+    "0x962faa7698119cc12c38c04cacc6fdaeb5733371": "Test wallet (founder-funded)",
+    "0x0a9bee4778c742841b10e2126b801ff77b3a36e5": "Test wallet (founder-funded)",
+    "0x4cad616405225aeb9bc20b9ad680c5483b913b71": "Test wallet (team-linked funding)",
+    "0x5298057429611bf5606dda6fbf07cc7b73e602bc": "Founder wallet (team)",
+    "0x3af5bcb1aece162cc8f6a283dcf47b74916535f0": "Setup key (team)"
   },
   "books": "forklive",
   "recorded": {
