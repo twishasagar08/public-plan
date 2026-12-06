@@ -5,6 +5,12 @@ import { EngineBlox } from "@bloxchain/contracts/core/lib/EngineBlox.sol";
 import { IGuardController } from "@bloxchain/contracts/core/execution/interface/IGuardController.sol";
 import { AuctionParameters, ICCA, ICCAFactory, IERC20, ISwapRouter02 } from "./interfaces/IUniswap.sol";
 
+/// The Bloxchain account's role getters (BaseStateMachine), read at call time so a rotated owner or recovery counts.
+interface IBloxRoles {
+    function owner() external view returns (address);
+    function getRecovery() external view returns (address);
+}
+
 /// @title PublicPlan
 /// @notice A public, pre-committed sale plan for tokens held in a Bloxchain BasicAccount.
 /// The plan contract is the account's only broadcaster, so it is the only way the account's meta-transactions
@@ -42,6 +48,8 @@ contract PublicPlan {
     uint256 public remaining;
     mapping(address auction => bool) public isAuction;
     mapping(address auction => uint256) public auctioned; // tokens each unsettled auction took from the plan
+    /// Emergency stop: once set, no tranche can be pulled again. settle and post still work. There is no unhalt.
+    bool public halted;
 
     event TrancheSwapped(uint16 indexed index, uint256 amount, uint256 proceeds, address router, string reason);
     event TrancheAuctioned(
@@ -50,6 +58,7 @@ contract PublicPlan {
     event AuctionSettled(address indexed auction, uint256 proceeds, uint256 unsold);
     /// A public order book for each tranche: buyer agents post offers, the selling agent posts questions and verdicts.
     event Posted(address indexed from, uint16 indexed tranche, uint128 amount, uint256 priceWad, string text);
+    event Halted(address indexed by);
 
     error OffPlan(string why);
 
@@ -183,6 +192,17 @@ contract PublicPlan {
         emit Posted(msg.sender, tranche, amount, priceWad, text);
     }
 
+    /// @notice Emergency stop for a stolen or misbehaving agent key: the account's owner or recovery key stops all
+    /// further tranches at once, without waiting out the timelock a plan change needs. One-way: there is no unhalt.
+    function halt() external {
+        if (msg.sender != IBloxRoles(account).owner() && msg.sender != IBloxRoles(account).getRecovery()) {
+            revert OffPlan("only the owner or recovery");
+        }
+        if (halted) revert OffPlan("already halted");
+        halted = true;
+        emit Halted(msg.sender);
+    }
+
     /// @notice After an auction ends, anyone can move its ETH and unsold tokens to the account.
     function settle(address auction) external {
         if (!isAuction[auction]) revert OffPlan("unknown auction");
@@ -207,6 +227,7 @@ contract PublicPlan {
     /// @dev Checks the agent's signed meta-transaction is exactly "transfer one tranche to this plan", relays it,
     /// and confirms the tokens really arrived (a failed inner execution is recorded by Bloxchain without reverting).
     function _pullTranche(EngineBlox.MetaTransaction calldata m) internal returns (uint256 amount) {
+        if (halted) revert OffPlan("halted");
         if (
             m.params.handlerContract != account
                 || m.params.handlerSelector != IGuardController.requestAndApproveExecution.selector
