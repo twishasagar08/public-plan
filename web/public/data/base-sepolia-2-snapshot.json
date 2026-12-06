@@ -20,7 +20,7 @@
   "coolingOffSec": 86400,
   "balances": {
     "token": "0",
-    "eth": "2079986079984000",
+    "eth": "3169201469198300",
     "weth": "2904137254711576"
   },
   "sales": [
@@ -100,14 +100,14 @@
       "index": 5,
       "kind": "auction",
       "amount": "10000000000000000000000",
-      "proceeds": null,
-      "unsold": null,
+      "proceeds": "1089215389214300",
+      "unsold": "0",
       "auction": "0x29bbc8412BfA73F910A48E0872A05D404Fc9D700",
       "endBlock": 68174752,
       "floorWad": "107843107843",
       "reason": "Use a 10,000-block auction at the highest allowed floor. Credible outside demand is weak, but this keeps all credible bidders in play and avoids giving away value versus swap. | Rules would: swap now.",
       "tx": "0x23e584e606d5e01c474067672f6ed5337ffd96f0e221e9649cdf4536fcd93646",
-      "settleTx": null,
+      "settleTx": "0x0587a788ee92e481eec88e93d2efbc2dca230f587953c60e43d7b9bac9871eee",
       "time": 1796554819,
       "block": 68164752
     }
@@ -846,9 +846,9 @@
       "tx": "0x7232a667bfc651f86120228cb0159609eb203543717c1ff099ff13c5e86d8fe3"
     }
   ],
-  "now": 1796556498,
-  "block": 68173147,
-  "logsTo": 68173147,
+  "now": 1796558243,
+  "block": 68181871,
+  "logsTo": 68181871,
   "governance": {
     "sdk": "2.0.2",
     "protocolVersion": "1.1.0",
@@ -982,8 +982,8 @@
         "newBroadcaster": null
       }
     ],
-    "block": 68173170,
-    "now": 1796556502
+    "block": 68181905,
+    "now": 1796558249
   },
   "refused": [
     {
@@ -1077,10 +1077,10 @@
     },
     "changeNow": {
       "refused": true,
-      "says": "BeforeReleaseTime(1796603111, 1796556507)"
+      "says": "BeforeReleaseTime(1796603111, 1796558254)"
     }
   },
-  "readAt": 1796556507,
+  "readAt": 1796558254,
   "testnet": true,
   "explorer": "https://sepolia.basescan.org",
   "run": "base-sepolia-2"

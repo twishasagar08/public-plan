@@ -598,6 +598,11 @@
       "label": "VERDICT posted in the book for tranche 6: auction 10000 blocks, floor 0.108 per 1M (1.27x limit)",
       "hash": "0x8416991e9ef0a442fdd98548b624139392845a460e1efcdb6ad5600535f6fd14",
       "kind": "step"
+    },
+    {
+      "label": "auction for tranche 6 settled through the plan (AuctionSettled): 0.0010892153892143 ETH to the account, 0 unsold tokens returned",
+      "hash": "0x0587a788ee92e481eec88e93d2efbc2dca230f587953c60e43d7b9bac9871eee",
+      "kind": "step"
     }
   ]
 }
