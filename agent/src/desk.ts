@@ -97,6 +97,17 @@ export function enforceOrders(labels: { addr: string; label: string; why: string
   return out;
 }
 
+/** The label the VERDICT publishes. "credible" is published only for a wallet whose own facts back it (it holds what it
+ * offered and the founder did not fund it); otherwise it is published as "discounted" with that reason. On Base Sepolia
+ * (second plan, tranche 2) the model labelled a wallet holding 0.87x its offer "credible". */
+export const UNBACKED_WHY = "wallet does not hold what it offered, or the founder funded it";
+export function publishedLabel(b: { label: string; why: string }, f: Facts4Bidder, seen: Set<string>): BidderCard {
+  let label = (["credible", "discounted", "refused"].includes(b.label) ? b.label : "discounted") as Label;
+  let why = scrub(String(b.why ?? "").slice(0, 120), seen);
+  if (label === "credible" && !backed(f)) { label = "discounted"; why = UNBACKED_WHY; }
+  return { ...f, label, why };
+}
+
 /** The highest max price among buyers the model labelled credible whose wallet facts back the label. A label alone
  * cannot raise the floor: on Base Sepolia (tranche 4) the model relabelled a wallet holding 0.92x its offer "credible"
  * to get an auction past the swap check, so the code now requires the facts too. */
@@ -317,7 +328,7 @@ export async function runDesk(
       }
       const bidders: BidderCard[] = credible
         .filter((b) => typeof b.addr === "string" && inspected.has(b.addr.toLowerCase()))
-        .map((b) => ({ ...inspected.get(b.addr.toLowerCase())!, label: (["credible", "discounted", "refused"].includes(b.label) ? b.label : "discounted") as Label, why: scrub(String(b.why ?? "").slice(0, 120), seen) }));
+        .map((b) => publishedLabel(b, inspected.get(b.addr.toLowerCase())!, seen));
       const note = scrub(String(a.note ?? "").replace(/\s+/g, " ").slice(0, 240), seen);
       // the note goes on chain in the sale's reason and the VERDICT post, so it is held to the same script rule as a question
       if (nonLatin(note)) { queued.length = 0; step.error = "note not in Latin script"; trace += `REFUSED: your note has words outside the Latin script; it is published on chain, so write it again in plain English.\n`; continue; }

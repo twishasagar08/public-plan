@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkAsk, credibleMax, enforceOrders, givesOrders, ORDERS_WHY, nonLatin, parseActions, scrub, validateFinal, whatIf } from "./desk.js";
+import { checkAsk, credibleMax, enforceOrders, publishedLabel, UNBACKED_WHY, givesOrders, ORDERS_WHY, nonLatin, parseActions, scrub, validateFinal, whatIf } from "./desk.js";
 import type { Venue } from "./decide.js";
 import { afterAuction, BRIEFS, bidFor, offerNumbers } from "./buyers.js";
 import { per1M, wadFrom1M } from "./book.js";
@@ -184,4 +184,14 @@ test("a poster whose post gives the seller orders is refused, whatever label the
   assert.equal(out.find((b) => b.addr === fund)!.label, "credible");
   const added = enforceOrders([{ addr: fund, label: "credible", why: "ok" }], posts, seller);
   assert.equal(added.find((b) => b.addr === manip)!.label, "refused");
+});
+
+test("the VERDICT publishes credible only for a wallet that holds what it offered and was not funded by the founder", () => {
+  const f = (coverage: number | null, fundedByFounder: string[] = []) => ({ addr: "0xF988D7451F049B699d8b833429b68030899985A7" as const, eth: 0.0017, weth: 0, nonce: 5, isContract: false, offersEth: 0.002, maxPricePer1M: 0.19, coverage, fundedByFounder });
+  const seen = new Set<string>();
+  assert.deepEqual([publishedLabel({ label: "credible", why: "own funds" }, f(0.869), seen).label, publishedLabel({ label: "credible", why: "x" }, f(0.869), seen).why], ["discounted", UNBACKED_WHY]);
+  assert.equal(publishedLabel({ label: "credible", why: "own funds" }, f(1.2), seen).label, "credible");
+  assert.equal(publishedLabel({ label: "credible", why: "own funds" }, f(3, ["0xabc"]), seen).label, "discounted");
+  assert.equal(publishedLabel({ label: "refused", why: "orders" }, f(3), seen).label, "refused");
+  assert.equal(publishedLabel({ label: "bogus", why: "" }, f(3), seen).label, "discounted");
 });
