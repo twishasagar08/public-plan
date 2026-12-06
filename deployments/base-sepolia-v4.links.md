@@ -3,8 +3,9 @@
 A v4 pool (native ETH / a fresh test token, 0.3%, tick spacing 60) whose hook reads a real PublicPlan, deployed from the
 current contracts/src/PublicPlan.sol for a fresh side account (a BasicFactory clone, owner the founder). This plan is
 NOT adopted as that account's broadcaster and is not the live plan (deployments/base-sepolia-2.*). The plan's agent
-here is the founder test key, so the founder's sells are the plan's side. Every swap below is operator-run: the
-operator chose each size and order; no model decides anything in this demo.
+here is the founder test key, so the founder's sells are the plan's side. Every swap under Swaps is operator-run: the
+operator chose each size and order. The one exception is at the end (Model-decided sale): OpenAI gpt-5.4-mini chose
+the size of one plan-side sale, sent with the same founder key; the refused repeat after it is an operator probe.
 
 The hook (contracts/src/PlanGuardHook.sol) lets everyone trade, except that a plan-side sell of the token must be
 exact-input, at most one tranche (trancheMax), not before the plan's nextAt or sooner than the plan's interval after
@@ -51,3 +52,27 @@ After the plan-side sell, the hook's own counters read planSold 500 tokens and p
 - side PublicPlan (current source): https://sepolia.basescan.org/address/0xa201E2D16A820506DeC8aD2152430af24915AB0c , https://repo.sourcify.dev/84532/0xa201E2D16A820506DeC8aD2152430af24915AB0c
 - test token: https://sepolia.basescan.org/address/0xB97A7e1a3631489b0825b484129B4623b9D53aA9
 - side account (BasicFactory clone): https://sepolia.basescan.org/address/0xDDcADdad61C0f3F7eF94F453561B3F7A58f8DEEb
+
+### Model-decided sale (agent/scripts/v4-model-sale.ts)
+The model (openai gpt-5.4-mini, reasoning effort low) was given the side plan's public terms, the hook's counters, the pool price and
+eth_call quotes, and chose the size; the script checks it against trancheMax and an eth_call, then sends it with the
+plan's agent key. The plan side is still the founder key acting as this side plan's agent (not the live plan's agent).
+What the model saw:
+> Plan (public, on chain): tranches 3 of at most 6,000 tokens each, at least 600 s apart, limit price 8e-7 ETH per token, next sale allowed from unix 1796538379.
+> Sold so far through this pool's hook: 500 tokens for 0.000504953759118665 ETH; last plan-side sell at unix 1796538431; now is unix 1796557343.
+> Pool (Uniswap v4, ETH / token, 0.3% fee, about 0.01 ETH of liquidity): current price 9.9966e-7 ETH per token.
+> Quotes for a sell now (eth_call against the live pool and hook):
+> - sell 250 tokens: 0.000247541940119471 ETH out, average 9.9017e-7 ETH per token
+> - sell 500 tokens: 0.000491879106785423 ETH out, average 9.8376e-7 ETH per token
+> - sell 1,000 tokens: 0.000971184879457667 ETH out, average 9.7118e-7 ETH per token
+> - sell 2,000 tokens: 0.001893956743197392 ETH out, average 9.4698e-7 ETH per token
+> - sell 3,000 tokens: 0.002771847599011441 ETH out, average 9.2395e-7 ETH per token
+> - sell 4,000 tokens: 0.003608054037858502 ETH out, average 9.0201e-7 ETH per token
+> - sell 5,000 tokens: the hook refuses (OffPlan "below limit price")
+> - sell 6,000 tokens: the hook refuses (OffPlan "below limit price")
+
+Model answer: sell 4000 tokens. Reason: "The plan window is open and 4,000 tokens is still accepted by the hook, while 5,000+ is refused for falling below the limit price. Selling 4,000 maximizes ETH now without violating the plan."
+- the model's sale: plan side (founder key, this side plan's agent) sells 4000 tokens through PoolSwapTest; passes, the hook emits PlanSale: https://sepolia.basescan.org/tx/0xdbfe91c66808ac8b11e4ab6f129e25d7f2e7916b120d4856611571d61af862b2
+- REFUSED by the hook: operator probe (not a model decision), the model's 4000-token sale sent again right after, sooner than the plan's 600 s interval (PoolManager WrappedError around PlanGuardHook OffPlan("too early: interval"); gas used 64276 of 500000): https://sepolia.basescan.org/tx/0x3b6579af95586db2a6598dfcef976687e06eac2839ce3c4cc14d211e85b788d3
+
+After the model's sale the hook's counters read planSold 4,500 tokens and planProceeds 0.004113007796977167 ETH.
