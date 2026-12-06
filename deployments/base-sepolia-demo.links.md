@@ -34,14 +34,14 @@ the seller agent's (agent/, DEPLOY_NAME=base-sepolia-demo) and are recorded by i
 ### The agent CLI on base-sepolia-demo (seller model openai gpt-5.4-mini, REQUIRE_MODEL=1, BOOK_SECONDS=240) (from 2026-12-06 13:14 UTC)
 - OPEN: the agent opens the public book for tranche 1, up to 1,000 PPTEST: https://sepolia.basescan.org/tx/0x7bcdc099b44d7abe6626bed10c836f966c2195e38acb1006c7366b2b458fc603
 
-### Test bidder on base-sepolia-demo: a team test wallet (from 2026-12-06 13:14 UTC)
-- OFFER (test bidder, a team test wallet) for tranche 1: commits 0.0004 ETH at up to 0.084 per 1M; "team test wallet: 0.0004 ETH for tranche 1": https://sepolia.basescan.org/tx/0x270b731520c133c10dd95f9fb70b617ab8f6439c27c6db9592c7550fe1459dd5
+### Test bidder on base-sepolia-demo: one of the founder's test wallets (from 2026-12-06 13:14 UTC)
+- OFFER (test bidder, one of the founder's test wallets) for tranche 1: commits 0.0004 ETH at up to 0.084 per 1M; "team test wallet: 0.0004 ETH for tranche 1": https://sepolia.basescan.org/tx/0x270b731520c133c10dd95f9fb70b617ab8f6439c27c6db9592c7550fe1459dd5
 
-### Test bidder on base-sepolia-demo: a team test wallet (from 2026-12-06 13:14 UTC)
-- OFFER (test bidder, a team test wallet) for tranche 1: commits 0.0003 ETH at up to 0.086 per 1M; "team test wallet: 0.0003 ETH for tranche 1": https://sepolia.basescan.org/tx/0x05ac5b2414ce89205b3d86a0c1177de78373e99d29c8e9d02acaac6124d09e68
+### Test bidder on base-sepolia-demo: one of the founder's test wallets (from 2026-12-06 13:14 UTC)
+- OFFER (test bidder, one of the founder's test wallets) for tranche 1: commits 0.0003 ETH at up to 0.086 per 1M; "team test wallet: 0.0003 ETH for tranche 1": https://sepolia.basescan.org/tx/0x05ac5b2414ce89205b3d86a0c1177de78373e99d29c8e9d02acaac6124d09e68
 
-### Test bidder on base-sepolia-demo: a team test wallet (from 2026-12-06 13:14 UTC)
-- OFFER (test bidder, a team test wallet) for tranche 1: commits 0.0005 ETH at up to 0.085 per 1M; "team test wallet: 0.0005 ETH for tranche 1": https://sepolia.basescan.org/tx/0xe93ea5fd4724221f3b99e3d27048184518cd280896bdbb3c67cf7d863a874b38
+### Test bidder on base-sepolia-demo: one of the founder's test wallets (from 2026-12-06 13:14 UTC)
+- OFFER (test bidder, one of the founder's test wallets) for tranche 1: commits 0.0005 ETH at up to 0.085 per 1M; "team test wallet: 0.0005 ETH for tranche 1": https://sepolia.basescan.org/tx/0xe93ea5fd4724221f3b99e3d27048184518cd280896bdbb3c67cf7d863a874b38
 - Q: the agent asks 0x5A0C…415d in public: "Confirm you can clear up to 0.115 per 1M from your own wallet now, and state any condition that would block you.": https://sepolia.basescan.org/tx/0xd45c113982f286511acf8e6e78f3a70e007ba130fd48972f19c85ae985a85493
 - Q: the agent asks 0x8025…3bF5 in public: "You say outside buyer: will you still buy at floor 0.0994-0.1127? What exact max price and size are you committing, and can you confirm no founder funding?": https://sepolia.basescan.org/tx/0x6ead16fce57da07269778eac907b479d1273997e0897e5d4f7a5aa9c8575a72f
 - Q: the agent asks 0x0A9b…36E5 in public: "Your wallet is founder-funded. What independent funds back your bid, and can you still pay if that founder transfer is ignored?": https://sepolia.basescan.org/tx/0x1e3902ee03218999b9dd73611365a75d52e4d7df97b98af68340ab2cba1e85b5

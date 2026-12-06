@@ -333,24 +333,24 @@ await roam(logs);
 facts.logsText = (await text(logs.locator('main'))).slice(0, 3000);
 await settle();
 
-// ───────── team wallets, the questions, the labels ─────────
+// ───────── the founder's test wallets, the questions, the labels ─────────
 const team = await hop(cdp, () => playEnd('team.html'));
 cdp = await capture(team);
-await cue('Team wallets');
+await cue("Founder's test wallets");
 await ended(team); await cycle(team, ['0x270b', '0x05ac', '0xe93e']);
 await settle();
 
 const book = await hop(cdp, () => playEnd('book.html'));
 cdp = await capture(book);
 await cue('Questions');
-await ended(book); await cycle(book, ['Team-', 'Buyer-A +\\[', 'Buyer-B +\\[', 'Q:Buyer-A', 'Q:Buyer-B', 'Q:Team', 'VERDICT', 'A: yes']);
+await ended(book); await cycle(book, ['Test-', 'Buyer-A +\\[', 'Buyer-B +\\[', 'Q:Buyer-A', 'Q:Buyer-B', 'Q:Test', 'VERDICT', 'A: yes']);
 facts.bookRows = await book.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean));
 await settle();
 
 const desk = await hop(cdp, () => playEnd('desk.html'));
 cdp = await capture(desk);
 await cue('Labels');
-await ended(desk); await cycle(desk, ['Buyer-A', 'Buyer-B', 'Team-2', 'Team-3', 'Team-4', 'DECISION']);
+await ended(desk); await cycle(desk, ['Buyer-A', 'Buyer-B', 'Test-2', 'Test-3', 'Test-4', 'DECISION']);
 facts.deskRows = await desk.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean));
 await settle();
 

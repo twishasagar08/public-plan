@@ -98,7 +98,7 @@ const SIDE: [kind: "held" | "refused" | "allowed" | "step", label: string, hash:
   ["step", "A plan from the current PublicPlan.sol is deployed: 6 tranches of 10,000 tokens, limit 85% of spot", "0x0fc33890a525c36ab241ef81377fd0f816196086e6c252ef0c0bdd39f2bba124"],
   ["step", "The plan is adopted as the side account's only broadcaster", "0x5a84e39fe4b268008417cf11b46444cc94ee82b2a6ef78e77b87e40c32467243"],
   ["allowed", "Tranche 1 goes to a 5,000-block Uniswap CCA auction through the plan, floor 6% above the limit (operator-run)", "0xdd3452f909bd1fa4416af7da57c1105b87bf7b1862a26f6034217245382f4119"],
-  ["step", "The team's own bidder wallet bids 0.0006 ETH (a team wallet, not an independent buyer)", "0xbced6847a939fe7183d66544554b5f1d7d6db661275f60f75078f3176372ab5c"],
+  ["step", "The founder's own test bidder wallet bids 0.0006 ETH (one of the founder's test wallets, not an independent buyer)", "0xbced6847a939fe7183d66544554b5f1d7d6db661275f60f75078f3176372ab5c"],
   ["allowed", "Anyone settles the auction through the plan (here the founder wallet): 0.0006 ETH to the account, 6,686 tokens sold, 3,314 unsold returned, proceeds above tokens sold x limit", "0x735e0de5e7fc95fee1494653ded321875796472e9b6daf54c16ef3b027151fd7"],
   ["step", "The bidder exits its bid and claims its tokens", "0xe73fac7a217edbedb6d7aa78ce3907c35226c32d7b79a1a25bafc67ef60a7569"],
 ];
@@ -171,7 +171,7 @@ function V4Hook() {
 }
 
 /** Side demo 2 (deployments/base-sepolia-side2.*): the model decides a sale, a fixed rule in agent/src/held.ts holds it,
- * the reviewer key approves one and cancels the other. Operator-chosen: buyer (a team wallet), sizes, prices, thresholds,
+ * the reviewer key approves one and cancels the other. Operator-chosen: buyer (one of the founder's test wallets), sizes, prices, thresholds,
  * and which one is approved or cancelled. */
 const HELD: [kind: "held" | "reason" | "refused" | "allowed" | "cancelled" | "step", label: string, hash: string][] = [
   ["step", "A second side account is minted by the official BasicFactory; its broadcaster stays the side setup key", "0x5946027ba3bd98f1b2032363bca2ab930e7fbb73105ab540c390ed6ef990c4d2"],
