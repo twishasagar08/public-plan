@@ -12,6 +12,7 @@ import { assertChain, logsInChunks } from "../src/chain.js";
 import { personaChain } from "../src/buyers.js";
 import { loadConfig } from "../src/config.js";
 import { readPlan } from "../src/plan.js";
+import { confirmed, setTxHeader } from "../src/txlog.js";
 
 const ccaAbi = parseAbi([
   "function submitBid(uint256 maxPrice, uint128 amount, address owner, bytes hookData) payable returns (uint256)",
@@ -26,15 +27,16 @@ const wethAbi = parseAbi(["function withdraw(uint256)"]);
 const cfg = loadConfig();
 if (!process.env.PP_BIDDER_PK) throw new Error("PP_BIDDER_PK not set");
 const c = personaChain(cfg, process.env.PP_BIDDER_PK as Hex);
+setTxHeader(`Test bidder on ${cfg.name}: the team's own wallet, funded by the founder`);
 await assertChain(c, cfg);
 const me = c.signer.address;
 const link = (h: string) => `${cfg.net.explorer}/tx/${h}`;
 const [cmd, ...args] = process.argv.slice(2);
 
-async function send(address: Address, abi: typeof ccaAbi | typeof wethAbi, functionName: string, a: unknown[], value?: bigint) {
+async function send(address: Address, abi: typeof ccaAbi | typeof wethAbi, functionName: string, a: unknown[], value: bigint | undefined, label: string, what: string) {
   const { request } = await c.pub.simulateContract({ address, abi, functionName, args: a, value, account: c.signer } as never);
   const hash = await c.wallet.writeContract(request as never);
-  const r = await c.pub.waitForTransactionReceipt({ hash });
+  const r = await confirmed(c, cfg, label, what, hash);
   console.log(`${functionName}: ${r.status} ${link(hash)}`);
   if (r.status !== "success") process.exit(1);
   return r;
@@ -61,10 +63,12 @@ if (cmd === "offer" || cmd === "say") {
   const p = await readPlan(c as never, cfg);
   const [eth, price, ...rest] = cmd === "offer" ? args : ["0", "0", ...args];
   const text = rest.join(" ");
-  const r = await post(c as never, cfg, p.sold, text, parseEther(eth), price === "0" ? 0n : wadFrom1M(Number(price)));
+  const what = cmd === "offer" ? `OFFER (test bidder, the team's own wallet funded by the founder) for tranche ${p.sold + 1}: commits ${eth} ETH at up to ${price} per 1M; "${text.slice(0, 140)}"`
+    : `the test bidder (the team's own wallet funded by the founder) posts in the book for tranche ${p.sold + 1}: "${text.slice(0, 140)}"`;
+  const r = await post(c as never, cfg, p.sold, text, parseEther(eth), price === "0" ? 0n : wadFrom1M(Number(price)), { label: `bidder${cmd === "offer" ? "Offer" : "Say"}${p.sold + 1}`, what });
   console.log(`posted for tranche ${p.sold + 1}: ${r.status} ${link(r.transactionHash)}`);
 } else if (cmd === "unwrap") {
-  await send(cfg.net.weth, wethAbi, "withdraw", [parseEther(args[0])]);
+  await send(cfg.net.weth, wethAbi, "withdraw", [parseEther(args[0])], undefined, "bidderUnwrap", `the test bidder unwraps ${args[0]} WETH to ETH`);
 } else if (cmd === "bid") {
   const value = parseEther(args[0]);
   const ticks = BigInt(args[1] ?? 2);
@@ -75,7 +79,8 @@ if (cmd === "offer" || cmd === "say") {
   const floor = e.args.floorPriceQ96!;
   const price = floor + (floor / 100n) * ticks; // the plan sets tickSpacing = floor / 100; a bid must clear the floor by a tick
   console.log(`auction ${auction}, floor ${per1M((floor * 10n ** 18n) >> 96n).toPrecision(4)} per 1M, ends block ${e.args.endBlock}; bidding ${args[0]} ETH at ${per1M((price * 10n ** 18n) >> 96n).toPrecision(4)} per 1M`);
-  await send(auction, ccaAbi, "submitBid", [price, value, me, "0x"], value);
+  await send(auction, ccaAbi, "submitBid", [price, value, me, "0x"], value, `bidderBid${tranche + 1}`,
+    `BID (test bidder, the team's own wallet funded by the founder): ${args[0]} ETH in the CCA auction for tranche ${tranche + 1}, ${ticks} tick(s) over the floor`);
 } else if (cmd === "claim") {
   const tranche = Number(args[0] ?? (await readPlan(c as never, cfg)).sold - 1);
   const e = await auctionFor(tranche);
@@ -85,7 +90,8 @@ if (cmd === "offer" || cmd === "say") {
   for (const b of bids) {
     for (const fn of ["exitBid", "claimTokens"]) {
       try {
-        await send(auction, ccaAbi, fn, [b.args.id!]);
+        await send(auction, ccaAbi, fn, [b.args.id!], undefined, `bidder${fn === "exitBid" ? "Exit" : "Claim"}${tranche + 1}`,
+          fn === "exitBid" ? `the test bidder exits its bid in the auction for tranche ${tranche + 1}` : `the test bidder claims its tokens from the auction for tranche ${tranche + 1}`);
       } catch (err) {
         console.log(`${fn} bid ${b.args.id}: not sent (${(err as Error).message.split("\n")[0]})`);
       }

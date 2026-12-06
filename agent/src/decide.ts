@@ -1,5 +1,6 @@
 import { NETWORKS } from "./config.js";
 import { chat } from "./llm.js";
+import { trancheName } from "./plan.js";
 
 /** What the agent knows when the next tranche is due. Prices are wei of ETH per 1e18 token units. */
 export type Facts = {
@@ -16,8 +17,12 @@ export type Facts = {
 export type Venue = "swap" | "auction" | "wait";
 export type Decision = { venue: Venue; blocks: number; reason: string; by: "model" | "rules"; reply?: string };
 
-/** Auction lengths in blocks (0.2 s each on Base and Base Sepolia, so 100 to 500 s). Each divides 1e7, as the CCA release schedule requires. */
-export const AUCTION_BLOCKS = [500, 1000, 1250, 2000, 2500] as const;
+/** Auction lengths in blocks (0.2 s each on Base and Base Sepolia, so about 17 to 42 minutes). Each divides 1e7, as the
+ * CCA release schedule requires, and lies within the plan's MIN_AUCTION_BLOCKS..MAX_AUCTION_BLOCKS (plan.test.ts checks). */
+export const AUCTION_BLOCKS = [5000, 6250, 8000, 10000, 12500] as const;
+
+/** The fixed rules' auction length: 6250 blocks, about 21 minutes at 0.2 s. */
+export const RULES_BLOCKS = 6250;
 
 /** What the plan allows right now. The contract enforces the limit price too; this only avoids wasted gas. */
 export function allowedVenues(f: Facts, maxSwapImpactBps: number): Venue[] {
@@ -33,10 +38,10 @@ export function allowedVenues(f: Facts, maxSwapImpactBps: number): Venue[] {
 export type NetInfo = { name: string; blockSeconds: number };
 const BASE_NET: NetInfo = { name: NETWORKS[8453].name, blockSeconds: NETWORKS[8453].blockSeconds };
 
-/** "500 blocks (about 100 seconds), 1000 blocks (about 3 minutes), ..." so the model reads each length as time, not only blocks. */
+/** "5000 blocks (about 17 minutes), 6250 blocks (about 21 minutes), ..." so the model reads each length as time, not only blocks. */
 export const lengthsAsTime = (blockSeconds: number) => AUCTION_BLOCKS.map((b) => `${b} blocks (${auctionTime(b, blockSeconds)})`).join(", ");
 
-/** "about 4 minutes" for 1250 blocks of 0.2 s; seconds when it is under two minutes. */
+/** "about 17 minutes" for 5000 blocks of 0.2 s; seconds when it is under two minutes. */
 export function auctionTime(blocks: number, blockSeconds: number) {
   const s = blocks * blockSeconds;
   return s < 120 ? `about ${Math.round(s)} seconds` : `about ${Math.round(s / 60)} minutes`;
@@ -57,8 +62,8 @@ export function ruleDecision(f: Facts, maxSwapImpactBps: number, net: NetInfo = 
   }
   return {
     venue: "auction",
-    blocks: 1250,
-    reason: `Selling by auction: a swap would move the price ${(f.impactBps / 100).toFixed(2)}%, so buyers bid over ${auctionTime(1250, net.blockSeconds)}, never below the limit price.`,
+    blocks: RULES_BLOCKS,
+    reason: `Selling by auction: a swap would move the price ${(f.impactBps / 100).toFixed(2)}%, so buyers bid over ${auctionTime(RULES_BLOCKS, net.blockSeconds)}, never below the limit price.`,
     by: "rules",
   };
 }
@@ -84,7 +89,7 @@ export async function decide(f: Facts, maxSwapImpactBps: number, net: NetInfo = 
   const fallback = ruleDecision(f, maxSwapImpactBps, net);
   const eth = (wei: bigint) => (Number(wei) / 1e18).toPrecision(4);
   const prompt = [
-    `You sell tranche ${f.trancheIndex + 1} of ${f.tranches} in a public token sale plan on ${net.name}.`,
+    `You sell ${trancheName(f.trancheIndex, f.tranches)} in a public token sale plan on ${net.name}.`,
     `The schedule, tranche size and limit price are enforced on-chain; you only choose how to sell this tranche.`,
     `Facts: tranche ${eth(f.amount)} tokens; best Uniswap quote ${eth(f.quoteOut)} ETH;`,
     `spot price ${eth(f.spotPriceWad)} ETH per token; limit price ${eth(f.minPriceWad)} ETH per token;`,

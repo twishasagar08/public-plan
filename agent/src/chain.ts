@@ -9,13 +9,17 @@ const abi = (name: string) => JSON.parse(readFileSync(`${ROOT}agent/abi/${name}.
 
 export const planAbi = abi("PublicPlan");
 
+/** An RPC transport that rides out rate limits: viem retries a 429 (and 5xx, timeouts) after 1, 2, 4, 8, 16 s, or after
+ * the Retry-After the RPC sends. RPC_RETRIES and RPC_RETRY_MS change that. */
+export const rpc = (url: string) => http(url, { retryCount: Number(process.env.RPC_RETRIES || 5), retryDelay: Number(process.env.RPC_RETRY_MS || 1000) });
+
 /** Clients for one key: state and signing on RPC_URL; event logs on LOG_RPC_URL when set (public RPCs cap eth_getLogs
  * very differently: sepolia.base.org at 200 blocks, base-sepolia-rpc.publicnode.com at 50,000). */
 export function clients(cfg: Config, pk: Hex) {
-  const transport = http(cfg.rpc);
+  const transport = rpc(cfg.rpc);
   const signer = privateKeyToAccount(pk);
   const pub = createPublicClient({ chain: cfg.net.chain, transport });
-  const logs = cfg.logRpc && cfg.logRpc !== cfg.rpc ? createPublicClient({ chain: cfg.net.chain, transport: http(cfg.logRpc) }) : pub;
+  const logs = cfg.logRpc && cfg.logRpc !== cfg.rpc ? createPublicClient({ chain: cfg.net.chain, transport: rpc(cfg.logRpc) }) : pub;
   return {
     pub,
     logs: logs as PublicClient,
@@ -27,9 +31,9 @@ export function clients(cfg: Config, pk: Hex) {
 
 /** Read-only clients, for scripts that only check the chain (no key needed). */
 export function readClients(cfg: Config) {
-  const pub = createPublicClient({ chain: cfg.net.chain, transport: http(cfg.rpc) });
+  const pub = createPublicClient({ chain: cfg.net.chain, transport: rpc(cfg.rpc) });
   const wide = cfg.logRpc && cfg.logRpc !== cfg.rpc;
-  return { pub, logs: (wide ? createPublicClient({ chain: cfg.net.chain, transport: http(cfg.logRpc) }) : pub) as PublicClient, rpcs: { pub: cfg.rpc, logs: wide ? cfg.logRpc! : cfg.rpc } };
+  return { pub, logs: (wide ? createPublicClient({ chain: cfg.net.chain, transport: rpc(cfg.logRpc!) }) : pub) as PublicClient, rpcs: { pub: cfg.rpc, logs: wide ? cfg.logRpc! : cfg.rpc } };
 }
 
 export function connect(cfg: Config) {

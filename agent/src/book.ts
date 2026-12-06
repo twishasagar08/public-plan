@@ -1,6 +1,7 @@
 import { parseAbiItem, type Address, type Hex } from "viem";
 import { planAbi, scanLogs, type Chain } from "./chain.js";
 import type { Config } from "./config.js";
+import { confirmed } from "./txlog.js";
 
 /**
  * The public book for one tranche, kept as `Posted` events on the plan contract.
@@ -17,6 +18,9 @@ const posted = parseAbiItem("event Posted(address indexed from, uint16 indexed t
 export const per1M = (wad: bigint) => Number(wad) / 1e12;
 export const wadFrom1M = (x: number) => BigInt(Math.round(x * 1e6)) * 1_000_000n;
 
+// a block's timestamp never changes, so each is fetched once per process (the loops read the book every minute)
+const times = new Map<bigint, number>();
+
 export async function readBook(c: Chain, cfg: Config, tranche: number): Promise<Post[]> {
   const latest = await c.pub.getBlockNumber();
   const logs = await scanLogs(
@@ -26,8 +30,9 @@ export async function readBook(c: Chain, cfg: Config, tranche: number): Promise<
     BigInt(cfg.deployment.deployBlock),
     latest,
   );
-  const times = new Map<bigint, number>();
-  for (const b of new Set(logs.map((l) => l.blockNumber))) times.set(b, Number((await c.pub.getBlock({ blockNumber: b })).timestamp));
+  for (const b of new Set(logs.map((l) => l.blockNumber))) {
+    if (!times.has(b)) times.set(b, Number((await c.pub.getBlock({ blockNumber: b })).timestamp));
+  }
   return logs.map((l) => ({
     from: l.args.from as Address,
     amount: l.args.amount as bigint,
@@ -58,12 +63,14 @@ export function bookView(posts: Post[], seller: Address) {
 export const sellerPosts = (posts: Post[], seller: Address) => posts.filter((p) => p.from.toLowerCase() === seller.toLowerCase());
 export const buyerPosts = (posts: Post[], seller: Address) => posts.filter((p) => p.from.toLowerCase() !== seller.toLowerCase());
 
-export async function post(c: Chain, cfg: Config, tranche: number, text: string, amount = 0n, priceWad = 0n) {
+/** Posts in the book and notes the transaction (txlog.ts); `note` names it there, otherwise the text itself does. */
+export async function post(c: Chain, cfg: Config, tranche: number, text: string, amount = 0n, priceWad = 0n, note?: { label: string; what: string }) {
   const hash = await c.wallet.writeContract({
     address: cfg.deployment.plan,
     abi: planAbi,
     functionName: "post",
     args: [tranche, amount, priceWad, text.slice(0, 1000)],
   });
-  return c.pub.waitForTransactionReceipt({ hash });
+  const what = note?.what ?? `post in the book for tranche ${tranche + 1}: "${text.slice(0, 120)}${text.length > 120 ? "..." : ""}"`;
+  return confirmed(c, cfg, note?.label ?? `post${tranche + 1}`, what, hash);
 }

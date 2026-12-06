@@ -5,6 +5,7 @@
 // Fork:         npx tsx --env-file=.env.forklive scripts/check-run.ts <tranche>
 // Base Sepolia: DEPLOY_NAME=base-sepolia RPC_URL=https://sepolia.base.org LOG_RPC_URL=https://base-sepolia-rpc.publicnode.com \
 //                 npx tsx scripts/check-run.ts <tranche>     (or put those three in agent/.env.base-sepolia and use --env-file)
+// The second plan: DEPLOY_NAME=base-sepolia-2 with the same two RPCs (agent/.env.base-sepolia-2).
 import { formatEther } from "viem";
 import { assertChain, readClients, type Chain } from "../src/chain.js";
 import { loadConfig } from "../src/config.js";

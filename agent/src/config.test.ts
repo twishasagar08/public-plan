@@ -65,10 +65,10 @@ test("getLogs falls back to chunks the RPC accepts and keeps every log in order"
 
 test("the rules' auction text uses the chain's block time", () => {
   const f: Facts = { trancheIndex: 1, tranches: 4, amount: 10n ** 18n, quoteOut: 9n * 10n ** 17n, spotPriceWad: 10n ** 18n, minPriceWad: 8n * 10n ** 17n, impactBps: 900 };
-  assert.match(ruleDecision(f, 150).reason, /about 4 minutes/); // Base, 0.2 s blocks
-  assert.match(ruleDecision(f, 150, { name: "Slow chain", blockSeconds: 2 }).reason, /about 42 minutes/);
+  assert.match(ruleDecision(f, 150).reason, /about 21 minutes/); // Base, 0.2 s blocks: 6250 blocks
+  assert.match(ruleDecision(f, 150, { name: "Slow chain", blockSeconds: 2 }).reason, /about 208 minutes/);
   assert.equal(auctionTime(500, 0.2), "about 100 seconds");
-  assert.equal(lengthsAsTime(0.2), "500 blocks (about 100 seconds), 1000 blocks (about 3 minutes), 1250 blocks (about 4 minutes), 2000 blocks (about 7 minutes), 2500 blocks (about 8 minutes)");
+  assert.equal(lengthsAsTime(0.2), "5000 blocks (about 17 minutes), 6250 blocks (about 21 minutes), 8000 blocks (about 27 minutes), 10000 blocks (about 33 minutes), 12500 blocks (about 42 minutes)");
 });
 
 test("a 429 is retried with backoff; other errors and a fifth 429 are thrown", async () => {

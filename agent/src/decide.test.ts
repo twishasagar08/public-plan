@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedVenues, parseDecision, ruleDecision, type Facts } from "./decide.js";
+import { allowedVenues, lengthsAsTime, parseDecision, RULES_BLOCKS, ruleDecision, type Facts } from "./decide.js";
 
 const E = 10n ** 18n;
 const base: Facts = {
@@ -20,7 +20,7 @@ test("low impact sells by swap", () => {
 test("high impact goes to auction", () => {
   const d = ruleDecision({ ...base, impactBps: 900 }, 150);
   assert.equal(d.venue, "auction");
-  assert.equal(d.blocks, 1250);
+  assert.equal(d.blocks, RULES_BLOCKS);
 });
 
 test("market below the limit price waits and allows nothing else", () => {
@@ -44,5 +44,13 @@ test("model answers are checked against what the plan allows", () => {
   assert.equal(parseDecision('{"venue":"swap","reason":"Sell it all now please."}', ["auction", "wait"]), null);
   assert.equal(parseDecision('{"venue":"auction","blocks":777,"reason":"An odd auction length."}', allowed), null);
   assert.equal(parseDecision("I think you should swap", allowed), null);
-  assert.equal(parseDecision('Sure! {"venue":"auction","blocks":2000,"reason":"Thin pool, let buyers bid."}', allowed)?.blocks, 2000);
+  assert.equal(parseDecision('Sure! {"venue":"auction","blocks":10000,"reason":"Thin pool, let buyers bid."}', allowed)?.blocks, 10000);
+});
+
+test("the short auction lengths of the first deployment are refused", () => {
+  const allowed = allowedVenues({ ...base, impactBps: 900 }, 150);
+  for (const old of [500, 1000, 1250, 2000, 2500]) {
+    assert.equal(parseDecision(`{"venue":"auction","blocks":${old},"reason":"An auction of the old length."}`, allowed), null);
+  }
+  assert.equal(lengthsAsTime(0.2).split(", ")[0], "5000 blocks (about 17 minutes)");
 });

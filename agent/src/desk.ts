@@ -6,6 +6,7 @@ import { scanLogs, type Chain } from "./chain.js";
 import { AUCTION_BLOCKS, allowedVenues, lengthsAsTime, ruleDecision, type Decision, type Facts, type Venue } from "./decide.js";
 import { chat, type ChatOpts } from "./llm.js";
 import { readMarket } from "./market.js";
+import { trancheName } from "./plan.js";
 
 /**
  * The bookrunner. Before a tranche sells, the agent reads the public book, inspects the bidders on-chain,
@@ -89,7 +90,7 @@ export function credibleMax(posts: Post[], seller: Address, labels: { addr?: str
     .reduce((mx, p) => (p.priceWad > mx ? p.priceWad : mx), 0n);
 }
 
-/** "auction 1250 blocks at the limit price", the fixed rules' answer, published next to the agent's. */
+/** "auction 6250 blocks at the limit price", the fixed rules' answer, published next to the agent's. */
 export function describeRules(d: Decision) {
   return d.venue === "swap" ? "swap now" : d.venue === "auction" ? `auction ${d.blocks} blocks at the limit price` : "wait";
 }
@@ -97,6 +98,21 @@ export function describeRules(d: Decision) {
 /** Replaces any 0x string the tools never returned, so the model cannot put invented addresses or hashes on-chain. */
 export function scrub(text: string, seen: Set<string>) {
   return text.replace(/0x[0-9a-fA-F]{6,}/g, (m) => (seen.has(m.toLowerCase()) || [...seen].some((s) => s.startsWith(m.toLowerCase())) ? m : "[unverified]"));
+}
+
+/** True when the text holds a character from a script other than Latin (accents, digits, punctuation and symbols pass).
+ * On Base Sepolia (tranche 3) a public on-chain question carried a stray Arabic word; questions are permanent, so they
+ * must read plainly for every token holder. */
+export const nonLatin = (text: string) => /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(text);
+
+/** Checks one question the model wants to post: only to someone who posted, under 200 characters, Latin script only.
+ * A refused question goes back to the model to ask again. */
+export function checkAsk(a: { to: string; text: string }, posts: Post[], seen: Set<string>): { ok: true; ask: { to: Address; text: string } } | { ok: false; why: string } {
+  if (!posts.some((p) => p.from.toLowerCase() === a.to.toLowerCase())) return { ok: false, why: "you can only ask someone who posted" };
+  const text = scrub(a.text.replace(/\s+/g, " ").trim().slice(0, 200), seen);
+  if (!text) return { ok: false, why: "the question is empty" };
+  if (nonLatin(text)) return { ok: false, why: `your question to ${a.to} has words outside the Latin script; questions are posted on chain for everyone, so ask it again in plain English` };
+  return { ok: true, ask: { to: getAddress(a.to), text } };
 }
 
 export type Proposal = { venue: Venue; floorPer1M?: number; blocks?: number; bidders?: { addr: string; label: string; why: string }[]; note?: string };
@@ -194,7 +210,7 @@ export async function runDesk(
   for (const addr of posters) inspected.set(addr, await inspectBidder(c, cfg, addr as Address, x.posts));
 
   const head = [
-    `You are the bookrunner for tranche ${x.tranche + 1} of ${x.tranches} of a founder's public token sale plan on ${cfg.net.name}.`,
+    `You are the bookrunner for ${trancheName(x.tranche, x.tranches)} of a founder's public token sale plan on ${cfg.net.name}.`,
     `The plan contract enforces the schedule, the tranche size and the limit price; you cannot break them. Your job is the best execution for the founder within them.`,
     `Tranche: ${tokens.toLocaleString("en-US")} tokens. Prices are ETH per 1M tokens. Limit price (the LOWEST price the plan allows; a floor may be anywhere above it) ${per1M(x.minPriceWad).toPrecision(4)}. Uniswap spot ${per1M(m.spotPriceWad).toPrecision(4)}.`,
     `Selling the whole tranche by swap would get ${(Number(m.quoteOut) / 1e18).toPrecision(4)} ETH (${per1M(swapNetWad).toPrecision(4)} per 1M after impact and fees) and move the price ${(m.impactBps / 100).toFixed(2)}%` +
@@ -264,8 +280,9 @@ export async function runDesk(
       step.result = whatIf(x, inspected, seller, wadFrom1M(Number(a.floorPer1M)), Number(a.blocks) || 0);
       trace += `whatif floor ${a.floorPer1M}, ${a.blocks} blocks -> ${JSON.stringify(step.result)}\n`;
     } else if (a.action === "ask" && x.round === 1 && typeof a.to === "string" && isAddress(a.to) && typeof a.text === "string") {
-      if (!x.posts.some((p) => p.from.toLowerCase() === (a.to as string).toLowerCase())) { trace += `you can only ask someone who posted\n`; continue; }
-      asks.push({ to: getAddress(a.to), text: scrub(a.text.slice(0, 200), seen) });
+      const q = checkAsk({ to: a.to, text: a.text }, x.posts, seen);
+      if (!q.ok) { step.error = q.why; trace += `REFUSED: ${q.why}\n`; continue; }
+      asks.push(q.ask);
       trace += `queued question to ${a.to}. Ask another, or reply {"action":"done"} to close the round.\n`;
     } else if (a.action === "done" && asks.length) {
       break;
@@ -286,6 +303,8 @@ export async function runDesk(
         .filter((b) => typeof b.addr === "string" && inspected.has(b.addr.toLowerCase()))
         .map((b) => ({ ...inspected.get(b.addr.toLowerCase())!, label: (["credible", "discounted", "refused"].includes(b.label) ? b.label : "discounted") as Label, why: scrub(String(b.why ?? "").slice(0, 120), seen) }));
       const note = scrub(String(a.note ?? "").replace(/\s+/g, " ").slice(0, 240), seen);
+      // the note goes on chain in the sale's reason and the VERDICT post, so it is held to the same script rule as a question
+      if (nonLatin(note)) { queued.length = 0; step.error = "note not in Latin script"; trace += `REFUSED: your note has words outside the Latin script; it is published on chain, so write it again in plain English.\n`; continue; }
       return {
         kind: "final",
         decision: { venue: v.venue, blocks: v.blocks, floorWad: v.floorWad, reason: note, by: "model" },
@@ -327,11 +346,14 @@ export function whatIf(
   return { blocks, bidders, ifAllBidAtFloor: { tokensSold: Math.round(tokens), eth: Number((tokens * floor / 1e6).toPrecision(4)) }, note: "check each canBid buyer's own conditions (e.g. auction length) yourself" };
 }
 
+/** Where one book's record goes: web/public/data/books/<DEPLOY_NAME>-t<tranche, 0-based>-r<round>.json, so each
+ * deployment (base-sepolia, base-sepolia-2, ...) keeps its own files. */
+export const transcriptFile = (name: string, tranche: number, round: number, dir = `${ROOT}web/public/data/books`) => `${dir}/${name}-t${tranche}-r${round}.json`;
+
 /** The full record of one book, for the site and for anyone who wants to check the agent's work. */
-export function saveTranscript(name: string, tranche: number, round: number, data: unknown) {
-  const dir = `${ROOT}web/public/data/books`;
+export function saveTranscript(name: string, tranche: number, round: number, data: unknown, dir = `${ROOT}web/public/data/books`) {
   mkdirSync(dir, { recursive: true });
-  const file = `${dir}/${name}-t${tranche}-r${round}.json`;
+  const file = transcriptFile(name, tranche, round, dir);
   writeFileSync(file, JSON.stringify(data, (_, v) => (typeof v === "bigint" ? v.toString() : v), 2) + "\n");
   return file;
 }

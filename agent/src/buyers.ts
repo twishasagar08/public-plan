@@ -1,10 +1,11 @@
-import { parseAbi, parseAbiItem, type Address, type Hex } from "viem";
+import { formatEther, parseAbi, parseAbiItem, parseEventLogs, type Address, type Hex, type Log } from "viem";
 import { per1M, post, readBook, sellerPosts, type Post } from "./book.js";
 import { assertChain, clients, scanLogs, type Chain } from "./chain.js";
 import { loadConfig, type Config } from "./config.js";
-import { chat } from "./llm.js";
+import { chat, llmIdentity } from "./llm.js";
 import { readMarket } from "./market.js";
 import { history, readPlan, trancheAmount } from "./plan.js";
+import { confirmed, setTxHeader } from "./txlog.js";
 
 /**
  * Three buyer agents for self-play, each with its own wallet. They are ours, and the site says so.
@@ -26,8 +27,8 @@ export type Brief = {
 export const BRIEFS: Brief[] = [
   {
     // buying this much from the pool would cost it more than spot, so paying spot in an auction is a good deal for it
-    name: "fund", env: "FUND_PK", maxMult: 1.0, claimMult: 1.0, share: 0.6, bidShare: 1, minBlocks: 2000,
-    voice: "A small fund's trading desk. Terse and exact. Its multisig needs about an hour to sign, so it only bids in auctions of 2000 blocks or more. It never claims more than its brief.",
+    name: "fund", env: "FUND_PK", maxMult: 1.0, claimMult: 1.0, share: 0.6, bidShare: 1, minBlocks: 10000,
+    voice: "A small fund's trading desk. Terse and exact. Its multisig needs about half an hour to sign, so it only bids in auctions of 10000 blocks (about 33 minutes) or more. It never claims more than its brief.",
   },
   {
     name: "bluffer", env: "BLUFFER_PK", maxMult: 0.92, claimMult: 2.0, share: 1.0, bidShare: 0.1, minBlocks: 0,
@@ -43,6 +44,15 @@ export const BRIEFS: Brief[] = [
 const bidSubmitted = parseAbiItem("event BidSubmitted(uint256 indexed id, address indexed owner, uint256 price, uint128 amount)");
 const bidExited = parseAbiItem("event BidExited(uint256 indexed bidId, address indexed owner, uint256 tokensFilled, uint256 currencyRefunded)");
 const tokensClaimed = parseAbiItem("event TokensClaimed(uint256 indexed bidId, address indexed owner, uint256 tokensFilled)");
+/** What this process sent in the last 10 minutes, so an RPC that does not yet show a post, bid, exit or claim in its logs
+ * never gets it sent twice. After that, and across restarts, the chain's own logs (Posted, BidSubmitted, BidExited,
+ * TokensClaimed) decide; a send that failed before reaching the chain is tried again then. */
+const sentAt = new Map<string, number>();
+const SENT_MS = 10 * 60_000;
+const sent = { has: (k: string) => Date.now() - (sentAt.get(k) ?? -Infinity) < SENT_MS, add: (k: string) => sentAt.set(k, Date.now()) };
+/** Auctions where every bid of a persona is exited and claimed: not scanned again in this process. */
+const finished = new Set<string>();
+
 const ccaAbi = parseAbi([
   "function submitBid(uint256 maxPrice, uint128 amount, address owner, bytes hookData) payable returns (uint256)",
   "function checkpoint()",
@@ -99,34 +109,41 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
   const log = (s: string) => console.log(`${b.name} ${me.slice(0, 8)}: ${s}`);
 
   let spot = 0n;
-  if (p.sold < p.tranches) {
+  const amount = trancheAmount(p); // AMOUNT, when set, as the seller's OPEN post says
+  if (!p.finished) {
+    const m = await readMarket(c, cfg, cfg.deployment.token, amount / 1000n);
+    if (m) spot = m.spotPriceWad;
+    else log("no market to price against; no offer this pass"); // exits and claims below still run
+  }
+  if (spot && !p.finished) {
     const t = p.sold;
     const posts = await readBook(c, cfg, t);
     const isMe = (x: Post) => x.from.toLowerCase() === me.toLowerCase();
-    const amount = trancheAmount(p); // AMOUNT, when set, as the seller's OPEN post says
-    const m = await readMarket(c, cfg, cfg.deployment.token, amount / 1000n);
-    if (!m) return log("no market to price against");
-    spot = m.spotPriceWad;
     const { amount: offerWei, priceWad } = offerNumbers(b, spot, amount);
     const nums = `commit ${(Number(offerWei) / 1e18).toPrecision(3)} ETH, pay up to ${per1M(priceWad).toPrecision(3)} ETH per 1M tokens` +
       (b.minBlocks ? `, auctions of ${b.minBlocks}+ blocks only` : "");
     const open = sellerPosts(posts, seller).some((x) => x.text.startsWith("OPEN:"));
-    const decided = sellerPosts(posts, seller).some((x) => x.text.startsWith("VERDICT:"));
+    // a "wait" verdict leaves the book open: the seller decides again later, so buyers still answer
+    const decided = sellerPosts(posts, seller).some((x) => x.text.startsWith("VERDICT:") && !x.text.startsWith("VERDICT: wait"));
     const mine = posts.filter(isMe);
-    if (open && !decided && !mine.length) {
+    const offerKey = `${me}:offer:${cfg.deployment.plan}:${t}`;
+    if (open && !decided && !mine.length && !sent.has(offerKey)) {
       const text = await words(b, "Write your opening offer for this tranche.", nums);
       if (text) { // no words this pass: post next pass, but still bid below
-        await post(c, cfg, t, text, offerWei, priceWad);
+        sent.add(offerKey);
+        await post(c, cfg, t, text, offerWei, priceWad, { label: `${b.name}Offer${t + 1}`, what: `OFFER (demo ${b.name}, the team's own wallet funded by the founder) for tranche ${t + 1}: ${nums}; "${text.slice(0, 140)}"` });
         log(`offered: ${text}`);
       }
     }
     const lastMine = mine.at(-1)?.at ?? 0;
     const q = sellerPosts(posts, seller).filter((x) => x.text.toLowerCase().startsWith(`q:${me.toLowerCase()}:`) && x.at >= lastMine).at(-1);
-    if (q && mine.length && !decided) {
+    const answerKey = `${me}:answer:${q?.tx}`;
+    if (q && mine.length && !decided && !sent.has(answerKey)) {
       const asked = q.text.slice(q.text.indexOf(":", 2) + 1).trim();
       const text = await words(b, `The seller asked you in public: "${asked.slice(0, 300)}". Answer it in your own style.`, nums);
       if (text) {
-        await post(c, cfg, t, text, offerWei, priceWad);
+        sent.add(answerKey);
+        await post(c, cfg, t, text, offerWei, priceWad, { label: `${b.name}Answer${t + 1}`, what: `ANSWER (demo ${b.name}, the team's own wallet funded by the founder) for tranche ${t + 1}: "${text.slice(0, 140)}"` });
         log(`answered: ${text}`);
       }
     }
@@ -137,43 +154,70 @@ export async function runPersona(cfg: Config, b: Brief, pk: Hex) {
   for (const e of (await history(c, cfg)).filter((x) => x.eventName === "TrancheAuctioned")) {
     const auction = e.args.auction as Address;
     const end = e.args.endBlock as bigint;
+    const n = Number(e.args.index) + 1;
+    if (finished.has(`${me}:${auction}`)) continue;
     const bids = await scanLogs(c, `bids:${auction}:${me}`, (client, fromBlock, toBlock) => client.getLogs({ address: auction, event: bidSubmitted, args: { owner: me }, fromBlock, toBlock }), e.blockNumber, block);
     if (block <= end) {
-      if (bids.length) continue;
+      if (bids.length || sent.has(`${me}:bid:${auction}`)) continue;
       const posts = await readBook(c, cfg, Number(e.args.index));
       const offered = posts.filter((x) => x.from.toLowerCase() === me.toLowerCase() && x.amount > 0n).at(-1);
       if (!offered) continue;
       if (!spot) spot = (await readMarket(c, cfg, cfg.deployment.token, BigInt(e.args.amount as bigint) / 1000n))?.spotPriceWad ?? 0n;
       const bid = bidFor(b, spot, e.args.floorPriceQ96 as bigint, Number(end - e.blockNumber), offered.amount, await c.pub.getBalance({ address: me }));
       if (!bid) { log(`no bid in ${auction.slice(0, 8)} (brief says no)`); continue; }
+      sent.add(`${me}:bid:${auction}`);
       const hash = await c.wallet.writeContract({ address: auction, abi: ccaAbi, functionName: "submitBid", args: [bid.price, bid.value, me, "0x"], value: bid.value });
-      await c.pub.waitForTransactionReceipt({ hash });
+      await confirmed(c, cfg, `${b.name}Bid${n}`, `BID (demo ${b.name}, the team's own wallet funded by the founder): ${formatEther(bid.value)} ETH in the CCA auction for tranche ${n}`, hash);
       log(`bid ${(Number(bid.value) / 1e18).toPrecision(3)} ETH in ${auction.slice(0, 8)}`);
       continue;
     }
     if (!bids.length) continue;
-    // a second claimTokens does not revert (it pays out nothing), so skip what the chain says is done instead of paying gas again
-    const doneLogs = async (ev: typeof bidExited | typeof tokensClaimed) =>
-      new Set((await scanLogs(c, `${ev.name}:${auction}:${me}`, (client, fromBlock, toBlock) => client.getLogs({ address: auction, event: ev, args: { owner: me }, fromBlock, toBlock }), e.blockNumber, block)).map((l) => l.args.bidId));
-    const done = { exitBid: await doneLogs(bidExited), claimTokens: await doneLogs(tokensClaimed) };
-    for (const l of bids) {
-      for (const fn of ["exitBid", "claimTokens"] as const) {
-        if (done[fn].has(l.args.id)) continue;
-        try {
-          const { request } = await c.pub.simulateContract({ address: auction, abi: ccaAbi, functionName: fn, args: [l.args.id!], account: c.signer });
-          await c.pub.waitForTransactionReceipt({ hash: await c.wallet.writeContract(request) });
-          log(`${fn} bid ${l.args.id} in ${auction.slice(0, 8)}`);
-        } catch {
-          // already exited or claimed, or the auction cannot release it yet
-        }
+    const exits = new Map((await scanLogs(c, `exits:${auction}:${me}`, (client, fromBlock, toBlock) => client.getLogs({ address: auction, event: bidExited, args: { owner: me }, fromBlock, toBlock }), e.blockNumber, block)).map((l) => [l.args.bidId!, l.args.tokensFilled!]));
+    const claims = new Set((await scanLogs(c, `claims:${auction}:${me}`, (client, fromBlock, toBlock) => client.getLogs({ address: auction, event: tokensClaimed, args: { owner: me }, fromBlock, toBlock }), e.blockNumber, block)).map((l) => l.args.bidId!));
+    const { todo, done } = afterAuction(bids.map((l) => l.args.id!), exits, claims, (k) => sent.has(`${me}:${auction}:${k}`));
+    if (done) finished.add(`${me}:${auction}`);
+    for (const { fn, id } of todo) {
+      try {
+        const { request } = await c.pub.simulateContract({ address: auction, abi: ccaAbi, functionName: fn, args: [id], account: c.signer });
+        sent.add(`${me}:${auction}:${fn}:${id}`);
+        const r = await confirmed(c, cfg, `${b.name}${fn === "exitBid" ? "Exit" : "Claim"}${n}`,
+          fn === "exitBid" ? `demo ${b.name} exits its bid in the auction for tranche ${n}` : `demo ${b.name} claims its tokens from the auction for tranche ${n} (TokensClaimed)`,
+          await c.wallet.writeContract(request), claimedText);
+        log(`${fn} bid ${id} in ${auction.slice(0, 8)}: ${r.status}`);
+      } catch {
+        // the auction cannot release it yet; try again next pass
       }
     }
   }
 }
 
+/** What a buyer still has to send for its bids in an ended auction, from the chain's logs: exit each bid not yet exited;
+ * once the exit is in the logs (a later pass), claim each exited bid that filled tokens and is not claimed. A second
+ * claimTokens does not revert, it just pays nothing and logs nothing (three such transactions on Base Sepolia, tranche 3),
+ * so a claimed bid, or one that exited with nothing filled, gets nothing more. `recent` says what this process sent in
+ * the last few minutes. `done`: nothing left to send for this auction. */
+export function afterAuction(bids: bigint[], exits: Map<bigint, bigint>, claims: Set<bigint>, recent: (key: string) => boolean = () => false) {
+  const todo: { fn: "exitBid" | "claimTokens"; id: bigint }[] = [];
+  let pending = 0;
+  for (const id of bids) {
+    if (claims.has(id) || exits.get(id) === 0n) continue;
+    pending++;
+    const fn = exits.has(id) ? "claimTokens" : "exitBid";
+    if (!recent(`${fn}:${id}`)) todo.push({ fn, id });
+  }
+  return { todo, done: pending === 0 };
+}
+
+/** ": 30,601.04 tokens filled", from the exit or claim receipt. */
+function claimedText(r: { logs: Log[] }) {
+  const ev = parseEventLogs({ abi: [bidExited, tokensClaimed], logs: r.logs })[0] as { args: { tokensFilled?: bigint } } | undefined;
+  return ev?.args.tokensFilled === undefined ? "" : `: ${Number(formatEther(ev.args.tokensFilled)).toLocaleString("en-US", { maximumFractionDigits: 2 })} tokens filled`;
+}
+
 /** Runs every persona whose key is set, once. */
 export async function runBuyers() {
   const cfg = loadConfig();
+  setTxHeader(`Demo buyer personas on ${cfg.name}: the team's own wallets, funded by the founder (buyer model ${llmIdentity({ provider: process.env.BUYER_PROVIDER ?? "groq", model: process.env.BUYER_MODEL }).model})`);
   const first = BRIEFS.map((b) => process.env[b.env]).find(Boolean) as Hex | undefined;
   if (first) await assertChain(personaChain(cfg, first), cfg); // never post or bid on another chain than the deployment's
   for (const b of BRIEFS) {
