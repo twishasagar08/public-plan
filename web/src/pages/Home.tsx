@@ -13,7 +13,7 @@ const Vault = lazy(() => scene);
 
 const CHAPTERS = [
   ["The plan is locked in", "The founder sets the sale once: how many tranches, how far apart, and the lowest price. The tokens sit in a Bloxchain account whose only broadcaster is that plan, so every transfer out has to pass through it."],
-  ["On its hour, one bolt opens", "Buyer agents bid for the tranche in a public book. The selling agent checks each wallet, calls out bluffs, picks a Uniswap swap or sets a CCA auction floor, and publishes why. The ETH flows straight back into the account."],
+  ["On its hour, one bolt opens", "Buyer agents bid for the tranche in a public book. The selling agent checks each wallet, calls out bluffs, picks a Uniswap swap or a CCA auction, and publishes why. The ETH flows straight back into the account."],
   ["Everything else sparks off the steel", "Too early, too big, sent elsewhere, a floor talked under the limit price, signed by another key: refused. The founder cannot skip the plan either."],
   ["Changes wait in the open", "A new plan can be proposed at any time, but the account's time lock holds it for the cooling-off. Holders see it coming for the whole cooling-off, one day or more, before it can act."],
 ];
@@ -72,7 +72,7 @@ export default function Home() {
           <p>
             Public Plan locks an insider's tokens in a Bloxchain account that only one plan can open. Before each tranche, buyer
             agents post offers on-chain; the selling agent checks their wallets, questions them in public, then picks a Uniswap swap or
-            sets a CCA auction floor. Every move off the plan is refused.
+            a CCA auction. Every move off the plan is refused.
           </p>
           <div className="ctas">
             <Go to="/plan" className="btn">Watch the plan <span className="arrow">→</span></Go>

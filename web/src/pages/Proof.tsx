@@ -127,6 +127,49 @@ function SideDemo() {
   );
 }
 
+/** Side demo 2 (deployments/base-sepolia-side2.*): the model decides a sale, a fixed rule in agent/src/held.ts holds it,
+ * the reviewer key approves one and cancels the other. Operator-chosen: buyer (a team wallet), sizes, prices, thresholds,
+ * and which one is approved or cancelled. */
+const HELD: [kind: "held" | "reason" | "refused" | "allowed" | "cancelled" | "step", label: string, hash: string][] = [
+  ["step", "A second side account is minted by the official BasicFactory; its broadcaster stays the side setup key", "0x5946027ba3bd98f1b2032363bca2ab930e7fbb73105ab540c390ed6ef990c4d2"],
+  ["step", "The founder signs one role batch: the reviewer key may also cancel a held transfer (SIDE_REVIEW_CANCEL)", "0x3e4c8caad8357888a5f667a147cf5bf8377a3f8a85e4ee6eae8724f1d8874ba5"],
+  ["held", "Model-decided sale, held: gpt-5.4-mini decides to sell 15,000 tokens at 0.1 ETH per 1M; the rule trips (1.5% of pool depth), so the side agent key files it with executeWithTimeLock as txId 6", "0xb5ffb779be9777e28ad1e7a13b08754daee7eea477645fbe05cb803f2d555460"],
+  ["reason", "The model's reason for txId 6, on chain as the calldata of a memo from the side agent key", "0x4a628b59ce452aeb55c891ad14625f81023288269aeab0005c301fc8f350e7ef"],
+  ["refused", "The reviewer key approves txId 6 directly before its release: BeforeReleaseTime", "0xdfe3e4574fb448c8d0842f2a98c48e4c66f27793bfac118ffa1bcfea36d9caef"],
+  ["allowed", "Reviewer approved: the reviewer key signs a meta-approval of txId 6, the setup broadcaster relays it, COMPLETED, the 15,000 tokens reach the buyer", "0xa443e277e2764aebdc16469d5d74c3fca7952f4f4f6cfa3cbd3742ab5c59baab"],
+  ["held", "Model-decided sale, held: gpt-5.4-mini decides to sell 12,000 tokens at 0.099 ETH per 1M; the rule trips (1.2% of pool depth, 4.63% above the limit), filed as txId 7", "0x9680e2535cf6a14e84b25e5db86690ac948df2fa56618f3cdaaccfe0b9d63ca1"],
+  ["reason", "The model's reason for txId 7, on chain as the calldata of a memo from the side agent key", "0x026f99bddff2ad6eb50e0535e5ff5f86d380c93836650e68556001c5fae793b1"],
+  ["cancelled", "Reviewer cancelled: the reviewer key cancels txId 7 during its hold; CANCELLED, the buyer gets nothing, the tokens stay in the account", "0x74384e2ac2a5631a58867188ba489d27e17a4fc3df52726839895025f939e285"],
+];
+const HELD_TAG = { held: "held", reason: "reason", refused: "refused", allowed: "approved", cancelled: "cancelled", step: "setup" } as const;
+
+function HeldSale() {
+  return (
+    <div className="panel reveal deploy-txs side-demo" id="held-sale">
+      <h3>A model-decided sale held for review: approved once, cancelled once</h3>
+      <p className="muted small">
+        A second side account, not the live plan's. The model (OpenAI gpt-5.4-mini) decides whether to sell a tranche to a named
+        buyer. A fixed rule in code (more than 1% of the pool's depth, or a price within 5% of the limit) holds the sale: the side
+        agent key files it through Bloxchain's executeWithTimeLock, and the model's reason goes on chain. The operator chose the
+        buyer (the team's own bidder wallet), the sizes, the prices, the thresholds, and which sale the reviewer (a team key)
+        approves or cancels. The buyer's offer is an operator input written into the prompt: that wallet posted no offer on
+        chain and paid nothing. Only the token leg runs. The approval skipped the release time through
+        Bloxchain 2.0.0's meta-transaction path, by design; the direct early approval was refused. The live plan's sales still go
+        straight through its plan. Every transaction is in deployments/base-sepolia-side2.links.md.
+      </p>
+      <ol>
+        {HELD.map(([kind, label, hash]) => (
+          <li key={hash} className={kind}>
+            <span className="tag label">{HELD_TAG[kind]}</span>
+            <span>{label}</span>
+            <a className="addr" href={`${SIDE_X}/tx/${hash}`} target="_blank" rel="noreferrer">{short(hash)}</a>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 export default function Proof() {
   const d = usePlan();
   useEffect(() => {
@@ -174,6 +217,7 @@ cd ../agent && npm install && npm test   # the agent's checks and the buyer brie
 
         <h2 className="sub reveal">Review before settle, and the current contract's auction</h2>
         <SideDemo />
+        <HeldSale />
 
         <h2 className="sub reveal">The run on the Plan page</h2>
         <div className="proof-run"><RunSwitch d={d} /></div>
