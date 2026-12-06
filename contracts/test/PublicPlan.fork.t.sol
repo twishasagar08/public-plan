@@ -12,10 +12,15 @@ import { SharedValidation } from "@bloxchain/contracts/core/lib/utils/SharedVali
 import { Math } from "@openzeppelin/contracts/utils/math/Math.sol";
 import { TestToken } from "../script/testnet/TestToken.sol";
 import { IPositionManager, IWETH } from "../script/testnet/Pool.s.sol";
+import { ICCA } from "../src/interfaces/IUniswap.sol";
+import { IRuntimeRBAC } from "@bloxchain/contracts/core/access/interface/IRuntimeRBAC.sol";
+import { RuntimeRBACDefinitions } from "@bloxchain/contracts/core/access/lib/definitions/RuntimeRBACDefinitions.sol";
+import { SecureOwnableDefinitions } from "@bloxchain/contracts/core/security/lib/definitions/SecureOwnableDefinitions.sol";
 
 interface ICCABid {
     error BidMustBeAboveClearingPrice();
     error AuctionIsNotOver();
+    error NotAuthorized(address expected, address actual);
 
     function submitBid(uint256 maxPrice, uint128 amount, address owner, bytes calldata hookData)
         external
@@ -57,7 +62,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
     uint256 constant COOLING_OFF = 1 days; // BasicAccount minimum; mainnet plans would use 30-90 days
     uint256 constant TRANCHE = 250_000e18;
     uint256 constant FORK_BLOCK = 66_517_000; // Base mainnet, 5 Dec 2026
-    uint40 constant BLOCKS = 500; // the plan's shortest auction
+    uint40 constant BLOCKS = 5000; // the plan's shortest auction
 
     uint256 ownerPk = 0xA11CE;
     uint256 agentPk = 0xA6E47;
@@ -106,8 +111,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
 
         address bidder = makeAddr("bidder");
         vm.deal(bidder, 1 ether);
-        uint256 floor = ((uint256(1e9) << 96) / 1e18 + 99) / 100 * 100;
-        uint256 tick = floor / 100;
+        (uint256 floor, uint256 tick) = _grid(1e9);
         vm.roll(block.number + 1);
         vm.prank(bidder);
         uint256 bidId = ICCABid(auction).submitBid{ value: 0.0001 ether }(floor + tick * 1000, 0.0001 ether, bidder, "");
@@ -362,7 +366,27 @@ contract PublicPlanForkTest is Test, PlanSetup {
         EngineBlox.MetaTransaction memory odd = _tranche(TRANCHE);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "blocks must divide 1e7"));
-        plan.sellByAuction(odd, 512, 1e9, "");
+        plan.sellByAuction(odd, 6000, 1e9, "");
+        assertEq(plan.sold(), 0, "no tranche used up");
+    }
+
+    /// The longest auction is MAX_AUCTION_BLOCKS (about 2.8 hours at 0.2 s): the agent cannot lock a tranche away.
+    /// Every refused length divides 1e7, so "too long" is the only reason; the maximum itself is accepted.
+    function test_auctionTooLong() public {
+        uint40[3] memory long = [uint40(62_500), 100_000, 10_000_000];
+        for (uint256 i; i < long.length; ++i) {
+            EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+            vm.prank(agent);
+            vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "auction too long"));
+            plan.sellByAuction(m, long[i], 1e9, "");
+        }
+        assertEq(plan.sold(), 0, "no tranche used up");
+        EngineBlox.MetaTransaction memory max = _tranche(TRANCHE);
+        uint40 maxBlocks = plan.MAX_AUCTION_BLOCKS();
+        assertEq(maxBlocks, 50_000);
+        vm.prank(agent);
+        address auction = plan.sellByAuction(max, maxBlocks, 1e9, "");
+        assertEq(IERC20(DEGEN).balanceOf(auction), TRANCHE);
     }
 
     function test_anyoneCanPost() public {
@@ -379,7 +403,8 @@ contract PublicPlanForkTest is Test, PlanSetup {
 
     /// The CCA price grid the plan builds for a floor: (floor in Q96, tick spacing).
     function _grid(uint256 floorWad) internal pure returns (uint256 floor, uint256 tick) {
-        tick = (((floorWad << 96) / 1e18) + 99) / 100;
+        uint256 raw = ((floorWad << 96) + 1e18 - 1) / 1e18;
+        tick = (raw + raw / 1e6 + 99) / 100;
         floor = tick * 100;
     }
 
@@ -466,6 +491,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
             vm.warp(plan.nextAt()); // due again, so the next refusal cannot be "too early"
         }
         assertEq(plan.sold(), 4);
+        assertEq(plan.remaining(), 0, "four small sales still use up four whole tranches");
         uint256 left = IERC20(DEGEN).balanceOf(address(account));
 
         EngineBlox.MetaTransaction memory fifth = _tranche(10_000e18);
@@ -560,6 +586,7 @@ contract PublicPlanForkTest is Test, PlanSetup {
         assertEq(IERC20(WETH).balanceOf(address(acct)), proceeds, "proceeds went to the account");
         assertGe(proceeds * 1e18, filled * thin.minPriceWad(), "the part that sold met the limit price");
         assertEq(thin.sold(), 1);
+        assertEq(thin.remaining(), 3 * TRANCHE + (TRANCHE - filled), "the unsold part can be sold later");
 
         (uint256 reported, uint256 reportedProceeds) = _swapEvent(address(thin));
         assertEq(reported, filled, "TrancheSwapped reports what sold, not the tranche");
@@ -663,31 +690,33 @@ contract PublicPlanForkTest is Test, PlanSetup {
         assertGe(proceeds * 1e18, dust * plan.minPriceWad(), "dust still meets the limit price");
         assertGt(proceeds, 0);
         assertEq(plan.sold(), 1, "the dust sale counted as a whole tranche");
+        assertEq(plan.remaining(), 3 * TRANCHE, "and used up a whole tranche of the plan's total");
         assertEq(plan.nextAt(), block.timestamp + 1 days, "and pushed the next sale a full interval out");
         emit log_named_uint("WETH for 1e12 DEGEN (wei)", proceeds);
     }
 
-    /// The CCA's own rounding, replayed with Base Sepolia tranche 2's numbers (limit 84660593387 wei per 1e18 units,
-    /// 50,000-token tranche, floor at the limit, one 0.003 ETH bid; here the bid's max price is one tick up). The plan's 100-tick grid already
-    /// puts the floor above the exact limit, yet the auction sweeps one wei less than the bid, 2999999999999999 wei as
-    /// on Base Sepolia (tx 0x30101498cd0637fb813965267f90210283ee0d8c1f7d63dde0e1bf53a923dfa6), while the tokens the
-    /// bidder gets are worth 0.003 ETH at the limit, rounded up. The shortfall is under one wei and comes from the CCA's
-    /// currency rounding, not from the plan's floor.
+    /// The CCA's own rounding, replayed with tranche 2's numbers from the first Base Sepolia plan (limit 84660593387 wei
+    /// per 1e18 units, 50,000-token tranche, floor at the limit, one 0.003 ETH bid; here the bid's max price is one tick
+    /// up, and the auction runs this plan's shortest length, as that plan's 1000 blocks is now refused). The CCA sweeps
+    /// one wei less than the bid, 2999999999999999 wei, as it did on Base Sepolia (tx
+    /// 0x30101498cd0637fb813965267f90210283ee0d8c1f7d63dde0e1bf53a923dfa6). That plan put the floor at the limit, so
+    /// the tokens sold were worth a fraction of a wei more than the sweep. This plan sets the floor one part per million
+    /// above, so the bidder gets slightly fewer tokens and the sweep covers them at the limit, to the wei.
     function test_ccaRoundingAtTheLimit() public {
         uint256 limit = 84_660_593_387;
         PublicPlan p = _adopt(_deployPlan(limit));
         EngineBlox.MetaTransaction memory m = _xfer(agentPk, address(p), 50_000e18);
         vm.prank(agent);
-        address auction = p.sellByAuction(m, 1000, limit, "");
+        address auction = p.sellByAuction(m, BLOCKS, limit, "");
         (uint256 floor, uint256 tick) = _grid(limit);
-        assertGe(floor * 1e18, limit << 96, "the grid rounds the floor up past the exact limit");
+        assertGe(floor * 1e18, (limit << 96) + (limit << 96) / 1e6, "the floor sits a part per million above the limit");
 
         vm.roll(block.number + 1);
         address bidder = makeAddr("bidder");
         vm.deal(bidder, 0.003 ether);
         vm.prank(bidder);
         uint256 id = ICCABid(auction).submitBid{ value: 0.003 ether }(floor + tick, 0.003 ether, bidder, "");
-        vm.roll(block.number + 1000 + 1);
+        vm.roll(block.number + BLOCKS + 1);
         ICCABid(auction).checkpoint();
         uint256 ethBefore = address(account).balance;
         p.settle(auction);
@@ -700,9 +729,257 @@ contract PublicPlanForkTest is Test, PlanSetup {
         emit log_named_uint("swept (wei)", raised);
         emit log_named_uint("tokens sold", got);
         emit log_named_uint("limit value of tokens sold (wei, rounded up)", owed);
-        assertEq(raised, 0.003 ether - 1, "the sweep is one wei under the bid");
-        assertEq(owed, 0.003 ether);
-        assertLt(got * limit - raised * 1e18, 1e18, "short of the limit by less than one wei");
+        assertEq(raised, 0.003 ether - 1, "the CCA still sweeps one wei under the bid");
+        assertLe(owed, raised, "the sweep covers the tokens sold at the limit, rounded up");
+        assertGe(raised * 1e18, got * limit, "proceeds >= tokens sold * limit, to the wei");
+    }
+
+    // ---------- the second Base Sepolia plan: rounding, part-sold tranches, more governance guarantees ----------
+
+    /// The smallest auctions the floor margin is meant to cover: two bids of 2e6 wei each (0.000000000002 ETH) at a
+    /// floor on the limit. Proceeds still cover the tokens sold at the limit, to the wei.
+    function test_smallBidsStillMeetTheLimit() public {
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        address auction = plan.sellByAuction(m, BLOCKS, 1e9, "");
+        (uint256 floor, uint256 tick) = _grid(1e9);
+        vm.roll(vm.getBlockNumber() + 1);
+        address[2] memory who = [makeAddr("small one"), makeAddr("small two")];
+        uint256[2] memory ids;
+        for (uint256 j; j < 2; ++j) {
+            vm.deal(who[j], 2e6);
+            vm.prank(who[j]);
+            ids[j] = ICCABid(auction).submitBid{ value: 2e6 }(floor + tick * (1 + j), 2e6, who[j], "");
+        }
+        vm.roll(vm.getBlockNumber() + BLOCKS + 1);
+        ICCABid(auction).checkpoint();
+        uint256 ethBefore = address(account).balance;
+        plan.settle(auction);
+        uint256 raised = address(account).balance - ethBefore;
+        uint256 got;
+        for (uint256 j; j < 2; ++j) {
+            ICCABid(auction).exitBid(ids[j]);
+            ICCABid(auction).claimTokens(ids[j]);
+            got += IERC20(DEGEN).balanceOf(who[j]);
+        }
+        emit log_named_uint("swept (wei)", raised);
+        emit log_named_uint("tokens sold", got);
+        assertGt(got, 0);
+        assertGe(raised * 1e18, got * plan.minPriceWad(), "proceeds >= tokens sold * limit, to the wei");
+    }
+
+    /// The floor is converted to CCA units rounding up (then raised a part per million), so the auction's floor is never
+    /// under the agent's floor, and so never under the limit. Picks a floor where the old conversion (rounding down)
+    /// landed exactly on the 100-tick grid and so put the floor a fraction of a unit under the limit.
+    function test_floorRoundsUp() public {
+        uint256 w = 1e9;
+        while ((w << 96) % 1e18 == 0 || ((w << 96) / 1e18) % 100 != 0) ++w;
+        assertLt((w << 96) / 1e18 * 1e18, w << 96, "rounding down would have put this floor under the limit");
+        PublicPlan p = _adopt(_deployPlan(w));
+        EngineBlox.MetaTransaction memory m = _xfer(agentPk, address(p), TRANCHE);
+        vm.recordLogs();
+        vm.prank(agent);
+        p.sellByAuction(m, BLOCKS, w, "floor at the limit");
+        uint256 floorQ96 = _auctionFloor(address(p));
+        assertGe(floorQ96 * 1e18, w << 96, "the auction floor is at or above the limit");
+        (uint256 floor,) = _grid(w);
+        assertEq(floorQ96, floor);
+    }
+
+    /// An auction that sells only part of its tranche gives the unsold tokens back to the plan's total, so they can be
+    /// sold in a later sale. The caps stay: at most trancheMax per sale, one sale per interval, and never more than
+    /// tranches * trancheMax in all; the extra sale this allows is the only new thing.
+    function test_partSoldAuctionFreesItsTokens() public {
+        PublicPlan p = _adopt(_deployPlan(1e9));
+        assertEq(p.remaining(), 4 * TRANCHE);
+        uint256 sold;
+        for (uint256 i; i < 4; ++i) {
+            sold += _partSoldAuction(p, i);
+            vm.warp(p.nextAt());
+        }
+        assertEq(p.sold(), 4);
+        assertGt(p.remaining(), 0, "four part-sold auctions did not finish the plan");
+
+        // a fifth sale is allowed, still capped per sale and per interval
+        EngineBlox.MetaTransaction memory big = _xfer(agentPk, address(p), TRANCHE + 1);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "tranche too big"));
+        p.sellBySwap(big, 3000, 0, "");
+        uint256 last = p.remaining() < TRANCHE ? p.remaining() : TRANCHE;
+        EngineBlox.MetaTransaction memory fifth = _xfer(agentPk, address(p), last);
+        vm.prank(agent);
+        p.sellBySwap(fifth, 3000, 0, "");
+        sold += last;
+        assertEq(p.sold(), 5);
+        EngineBlox.MetaTransaction memory sixth = _xfer(agentPk, address(p), 1e18);
+        bytes memory why = abi.encodeWithSelector(PublicPlan.OffPlan.selector, p.remaining() == 0 ? "plan finished" : "too early");
+        vm.prank(agent);
+        vm.expectRevert(why);
+        p.sellBySwap(sixth, 3000, 0, "");
+        assertLe(sold + p.remaining(), 4 * TRANCHE, "sold + still sellable never exceeds tranches * trancheMax");
+    }
+
+    /// One auction of a whole tranche at the limit with a single small bid; settles it and checks the unsold tokens
+    /// went back into the plan's total. Returns the tokens the bidder got.
+    function _partSoldAuction(PublicPlan p, uint256 i) internal returns (uint256 got) {
+        EngineBlox.MetaTransaction memory m = _xfer(agentPk, address(p), TRANCHE);
+        vm.prank(agent);
+        address auction = p.sellByAuction(m, BLOCKS, 1e9, "");
+        assertEq(p.auctioned(auction), TRANCHE);
+        (uint256 floor, uint256 tick) = _grid(1e9);
+        vm.roll(vm.getBlockNumber() + 1); // vm.getBlockNumber: under via-ir block.number can read stale after a roll
+        address bidder = makeAddr(string.concat("bidder", vm.toString(i)));
+        vm.deal(bidder, 0.0001 ether);
+        vm.prank(bidder);
+        uint256 id = ICCABid(auction).submitBid{ value: 0.0001 ether }(floor + tick, 0.0001 ether, bidder, "");
+        vm.roll(vm.getBlockNumber() + BLOCKS + 1);
+        ICCABid(auction).checkpoint();
+        uint256 before = p.remaining();
+        uint256 back = IERC20(DEGEN).balanceOf(address(account));
+        p.settle(auction);
+        back = IERC20(DEGEN).balanceOf(address(account)) - back;
+        assertGt(back, 0, "under-subscribed: tokens came back");
+        assertEq(p.remaining() - before, back, "and went back into the plan's total");
+        assertEq(p.auctioned(auction), 0);
+        ICCABid(auction).exitBid(id);
+        ICCABid(auction).claimTokens(id);
+        got = IERC20(DEGEN).balanceOf(bidder);
+    }
+
+    /// Selling more than the plan has left is refused, even when it is under the tranche size.
+    function test_overThePlanTotalRefused() public {
+        PublicPlan p = new PublicPlan(
+            PublicPlan.Config({
+                account: address(account),
+                token: DEGEN,
+                agent: agent,
+                weth: WETH,
+                swapRouter: SWAP_ROUTER,
+                ccaFactory: CCA_FACTORY,
+                start: uint64(block.timestamp),
+                interval: 1 days,
+                tranches: 1,
+                trancheMax: uint128(TRANCHE),
+                minPriceWad: 1e9
+            })
+        );
+        _adopt(p);
+        uint256 got = _partSoldAuction(p, 0); // one tranche: sells a little, the rest comes back
+        uint256 left = p.remaining();
+        assertApproxEqAbs(left + got, TRANCHE, 10, "what is left is what did not sell (CCA rounding dust aside)");
+        vm.warp(p.nextAt());
+
+        EngineBlox.MetaTransaction memory m = _xfer(agentPk, address(p), left + 1);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "over the plan total"));
+        p.sellBySwap(m, 3000, 0, "");
+        m = _xfer(agentPk, address(p), left);
+        vm.prank(agent);
+        p.sellBySwap(m, 3000, 0, "");
+        assertEq(p.remaining(), 0);
+        assertEq(p.sold(), 2, "two sales, one tranche of tokens");
+
+        vm.warp(p.nextAt());
+        m = _xfer(agentPk, address(p), 1);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "plan finished"));
+        p.sellBySwap(m, 3000, 0, "");
+    }
+
+    /// An auction nobody bids on still settles: every token goes back to the account and back into the plan's total.
+    function test_noBidAuctionSettles() public {
+        uint256 before = IERC20(DEGEN).balanceOf(address(account));
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        address auction = plan.sellByAuction(m, BLOCKS, 1e9, "nobody bids");
+        assertEq(plan.remaining(), 3 * TRANCHE);
+        vm.roll(block.number + BLOCKS + 1);
+        uint256 ethBefore = address(account).balance;
+        plan.settle(auction);
+        assertEq(IERC20(DEGEN).balanceOf(address(account)), before, "every token is back in the account");
+        assertEq(IERC20(DEGEN).balanceOf(auction), 0);
+        assertEq(address(account).balance, ethBefore, "no ETH, none expected");
+        assertEq(plan.remaining(), 4 * TRANCHE, "and can be sold again");
+        assertEq(plan.sold(), 1);
+    }
+
+    /// Only the plan can sweep its auctions (the CCA pays the funds and tokens recipient, which is the plan), so a
+    /// stranger cannot sweep first and leave settle with nothing to forward. The plan's settle still works after.
+    function test_strangerCannotPreSweep() public {
+        EngineBlox.MetaTransaction memory m = _tranche(TRANCHE);
+        vm.prank(agent);
+        address auction = plan.sellByAuction(m, BLOCKS, 1e9, "");
+        (uint256 floor, uint256 tick) = _grid(1e9);
+        vm.roll(block.number + 1);
+        address bidder = makeAddr("bidder");
+        vm.deal(bidder, 0.0001 ether);
+        vm.prank(bidder);
+        ICCABid(auction).submitBid{ value: 0.0001 ether }(floor + tick * 10, 0.0001 ether, bidder, "");
+        vm.roll(block.number + BLOCKS + 1);
+        ICCABid(auction).checkpoint();
+
+        address stranger = makeAddr("stranger");
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(ICCABid.NotAuthorized.selector, address(plan), stranger));
+        ICCA(auction).sweepCurrency();
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(ICCABid.NotAuthorized.selector, address(plan), stranger));
+        ICCA(auction).sweepUnsoldTokens();
+
+        uint256 ethBefore = address(account).balance;
+        plan.settle(auction);
+        assertApproxEqAbs(address(account).balance - ethBefore, 0.0001 ether, 1, "the bid reached the account");
+        assertEq(address(plan).balance, 0, "plan keeps no ETH");
+        assertEq(IERC20(DEGEN).balanceOf(address(plan)), 0, "plan keeps no tokens");
+    }
+
+    /// The owner cannot shorten the cooling-off or grant itself the agent role: those are owner-signed config changes,
+    /// and only the broadcaster may submit them, which is the plan, and the plan relays tranche transfers only.
+    function test_ownerCannotShortenTimelockOrGrantRoles() public {
+        EngineBlox.MetaTransaction memory t = _ownerSigned(
+            account,
+            ownerPk,
+            SecureOwnableDefinitions.UPDATE_TIMELOCK_META_SELECTOR,
+            SecureOwnableDefinitions.TIMELOCK_UPDATE,
+            SecureOwnableDefinitions.UPDATE_TIMELOCK_SELECTOR,
+            abi.encode(uint256(60))
+        );
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(SharedValidation.NoPermission.selector, owner));
+        account.updateTimeLockRequestAndApprove(t);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "only tranche transfers"));
+        plan.sellBySwap(t, 3000, 0, "");
+
+        IRuntimeRBAC.RoleConfigAction[] memory roles = new IRuntimeRBAC.RoleConfigAction[](1);
+        roles[0] = IRuntimeRBAC.RoleConfigAction(IRuntimeRBAC.RoleConfigActionType.ADD_WALLET, abi.encode(AGENT_ROLE, owner));
+        EngineBlox.MetaTransaction memory r = _ownerSigned(
+            account,
+            ownerPk,
+            IRuntimeRBAC.roleConfigBatchRequestAndApprove.selector,
+            RuntimeRBACDefinitions.ROLE_CONFIG_BATCH,
+            RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
+            abi.encode(roles)
+        );
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(SharedValidation.NoPermission.selector, owner));
+        account.roleConfigBatchRequestAndApprove(r);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "only tranche transfers"));
+        plan.sellBySwap(r, 3000, 0, "");
+
+        assertEq(account.getTimeLockPeriodSec(), COOLING_OFF, "cooling-off unchanged");
+        assertEq(plan.sold(), 0);
+    }
+
+    /// floorPriceQ96 from the last TrancheAuctioned log of `from` in the recorded logs.
+    function _auctionFloor(address from) internal view returns (uint256 floorQ96) {
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; ++i) {
+            if (logs[i].emitter == from && logs[i].topics[0] == PublicPlan.TrancheAuctioned.selector) {
+                (,, floorQ96,,) = abi.decode(logs[i].data, (uint256, address, uint256, uint64, string));
+            }
+        }
     }
 
     // ---------- invariant over a sequence ----------
@@ -714,15 +991,15 @@ contract PublicPlanForkTest is Test, PlanSetup {
         uint256 sold; // tokens a buyer got: pool intake for swaps, claimed tokens for auctions
         uint256 dust; // tokens left inside settled auctions after every bidder claimed (CCA rounding)
         uint256 auctions;
-        uint256 bids; // each CCA bid can cost the sweep up to one wei of rounding (test_ccaRoundingAtTheLimit)
+        uint256 bids;
     }
 
     /// Four tranches, two swaps (0.3% or 1% pool) and two auctions (floor at or above the limit, one or two bids),
     /// sizes and order from `seed`, with refused off-plan moves after each. After every step: tokens in the account
     /// + tokens buyers got + CCA dust == the starting balance; the plan, agent and owner hold none; and proceeds >=
-    /// tokens sold * limit price, less at most one wei per auction bid (the CCA's rounding, pinned in
-    /// test_ccaRoundingAtTheLimit). The per-auction check in _auctionStep is the binding one: swaps clear far above
-    /// the limit on this fork.
+    /// tokens sold * limit price, to the wei (the CCA rounds its sweep down by under a wei; the plan's one part per
+    /// million floor margin covers it, see test_ccaRoundingAtTheLimit). The per-auction check in _auctionStep is the
+    /// binding one: swaps clear far above the limit on this fork.
     /// forge-config: default.fuzz.runs = 32
     function testFuzz_sequenceKeepsTheBooks(uint256 seed) public {
         Books memory b = Books({
@@ -752,8 +1029,9 @@ contract PublicPlanForkTest is Test, PlanSetup {
             // refused moves change nothing
             uint256 underLimit = plan.minPriceWad() - 1;
             EngineBlox.MetaTransaction memory early = _tranche(amount);
+            bytes memory why = _refusal(amount);
             vm.prank(agent);
-            vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, i < 3 ? "too early" : "plan finished"));
+            vm.expectRevert(why);
             plan.sellBySwap(early, 3000, 0, "");
             vm.prank(agent);
             vm.expectRevert(abi.encodeWithSelector(PublicPlan.OffPlan.selector, "floor below limit"));
@@ -763,8 +1041,16 @@ contract PublicPlanForkTest is Test, PlanSetup {
             vm.warp(plan.nextAt());
         }
         assertEq(plan.sold(), 4);
+        assertLe(b.sold, 4 * TRANCHE, "never more than tranches * trancheMax");
         emit log_named_uint("tokens sold", b.sold);
         emit log_named_uint("auctions", b.auctions);
+    }
+
+    /// Why the plan refuses a sale of `amount` right after a sale: nothing left, more than is left, or not yet due.
+    function _refusal(uint256 amount) internal view returns (bytes memory) {
+        uint256 left = plan.remaining();
+        string memory why = left == 0 ? "plan finished" : amount > left ? "over the plan total" : "too early";
+        return abi.encodeWithSelector(PublicPlan.OffPlan.selector, why);
     }
 
     function _auctionStep(Books memory b, uint256 amount, uint256 r) internal {
@@ -800,9 +1086,8 @@ contract PublicPlanForkTest is Test, PlanSetup {
             got += IERC20(DEGEN).balanceOf(who[j]) - before;
         }
         b.sold += got;
-        // per auction: at the limit price or better, give or take the CCA's own rounding of at most one wei per bid
-        // (pinned exactly in test_ccaRoundingAtTheLimit)
-        assertGe((raised + bidders) * 1e18, got * plan.minPriceWad(), "auction proceeds >= sold * limit, CCA wei aside");
+        // per auction: at the limit price or better, to the wei (the plan's floor margin covers the CCA's rounding)
+        assertGe(raised * 1e18, got * plan.minPriceWad(), "auction proceeds >= tokens sold * limit, to the wei");
         uint256 dust = IERC20(DEGEN).balanceOf(auction);
         assertLe(dust, 10, "only CCA rounding dust stays in the auction");
         b.dust += dust;
@@ -819,8 +1104,8 @@ contract PublicPlanForkTest is Test, PlanSetup {
         assertEq(IERC20(DEGEN).balanceOf(owner), 0, "owner holds no tokens");
         uint256 proceeds =
             IERC20(WETH).balanceOf(address(account)) - b.weth0 + address(account).balance - b.eth0;
-        // at the limit price or better, less at most one wei of CCA rounding per auction bid
-        assertGe((proceeds + b.bids) * 1e18, b.sold * plan.minPriceWad(), "proceeds >= sold * limit, CCA wei aside");
+        // at the limit price or better, to the wei
+        assertGe(proceeds * 1e18, b.sold * plan.minPriceWad(), "proceeds >= tokens sold * limit, to the wei");
     }
 
     /// (amount, proceeds) from the last TrancheSwapped log of `from` in the recorded logs.

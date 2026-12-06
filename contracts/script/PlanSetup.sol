@@ -18,6 +18,10 @@ abstract contract PlanSetup is CommonBase {
     bytes32 internal constant AGENT_ROLE = keccak256("PLAN_AGENT");
     /// Our own operation type for "move the plan's token out of the account"; Bloxchain records it with each tranche.
     bytes32 internal constant ERC20_TRANSFER_OP = keccak256("ERC20_TRANSFER");
+    /// WETH9.withdraw(uint256): unwraps WETH into the caller, here the account.
+    bytes4 internal constant WETH_WITHDRAW_SELECTOR = 0x2e1a7d4d;
+    bytes32 internal constant WETH_WITHDRAW_OP = keccak256("WETH_WITHDRAW");
+    bytes32 internal constant NATIVE_TRANSFER_OP = keccak256("NATIVE_TRANSFER");
 
     function _as(uint256 pk) internal virtual;
 
@@ -83,6 +87,80 @@ abstract contract PlanSetup is CommonBase {
         _as(setupPk);
         txId = account.guardConfigBatchRequestAndApprove(m);
         _requireCompleted(account, vm.addr(ownerPk), txId, "guard config");
+    }
+
+    /// Gives the owner a way to take proceeds out, and nothing else: OWNER_ROLE may request and approve
+    /// WETH.withdraw (unwrap the account's WETH into the account) and native ETH transfers, both only through the
+    /// account's timelock, so every withdrawal waits out the same public delay as a plan change. WETH is the only
+    /// target withdraw(uint256) may reach. Bloxchain does not let a native transfer's recipient be whitelisted (it is a
+    /// payee, not a call target), so after the delay the owner chooses where the ETH goes. No ERC20 transfer right is
+    /// added: Bloxchain whitelists targets per selector, not per role, and that whitelist already holds the plan token.
+    /// Run before adoption: afterwards config batches would have to go through the plan, which relays only tranches.
+    function _configureWithdraw(BasicAccount account, uint256 ownerPk, uint256 setupPk, address weth) internal {
+        _registerWithdraw(account, ownerPk, setupPk, weth);
+        _grantWithdraw(account, ownerPk, setupPk);
+    }
+
+    /// Registers WETH.withdraw(uint256) as a time-delayed function whose only target is WETH.
+    function _registerWithdraw(BasicAccount account, uint256 ownerPk, uint256 setupPk, address weth) private {
+        EngineBlox.MetaTransaction memory m = _ownerSigned(
+            account,
+            ownerPk,
+            GuardControllerDefinitions.GUARD_CONFIG_BATCH_META_SELECTOR,
+            GuardControllerDefinitions.CONTROLLER_CONFIG_BATCH,
+            GuardControllerDefinitions.GUARD_CONFIG_BATCH_EXECUTE_SELECTOR,
+            _withdrawGuard(weth)
+        );
+        _as(setupPk);
+        uint256 txId = account.guardConfigBatchRequestAndApprove(m);
+        _requireCompleted(account, vm.addr(ownerPk), txId, "withdraw guard config");
+    }
+
+    function _withdrawGuard(address weth) private pure returns (bytes memory) {
+        EngineBlox.TxAction[] memory actions = new EngineBlox.TxAction[](3);
+        actions[0] = EngineBlox.TxAction.EXECUTE_TIME_DELAY_REQUEST;
+        actions[1] = EngineBlox.TxAction.EXECUTE_TIME_DELAY_APPROVE;
+        actions[2] = EngineBlox.TxAction.EXECUTE_TIME_DELAY_CANCEL;
+        IGuardController.GuardConfigAction[] memory guard = new IGuardController.GuardConfigAction[](2);
+        guard[0] = IGuardController.GuardConfigAction(
+            IGuardController.GuardConfigActionType.REGISTER_FUNCTION, abi.encode("withdraw(uint256)", "WETH_WITHDRAW", actions)
+        );
+        guard[1] = IGuardController.GuardConfigAction(
+            IGuardController.GuardConfigActionType.ADD_TARGET_TO_WHITELIST, abi.encode(WETH_WITHDRAW_SELECTOR, weth)
+        );
+        return abi.encode(guard);
+    }
+
+    /// OWNER_ROLE: time-delayed request and approve on WETH.withdraw and on native transfers.
+    function _grantWithdraw(BasicAccount account, uint256 ownerPk, uint256 setupPk) private {
+        uint16 timeDelay = EngineBlox.addActionToBitmap(
+            EngineBlox.addActionToBitmap(0, EngineBlox.TxAction.EXECUTE_TIME_DELAY_REQUEST),
+            EngineBlox.TxAction.EXECUTE_TIME_DELAY_APPROVE
+        );
+        bytes4[] memory w = new bytes4[](1);
+        w[0] = WETH_WITHDRAW_SELECTOR;
+        bytes4[] memory n = new bytes4[](1);
+        n[0] = EngineBlox.NATIVE_TRANSFER_SELECTOR;
+        IRuntimeRBAC.RoleConfigAction[] memory roles = new IRuntimeRBAC.RoleConfigAction[](2);
+        roles[0] = IRuntimeRBAC.RoleConfigAction(
+            IRuntimeRBAC.RoleConfigActionType.ADD_FUNCTION_TO_ROLE,
+            abi.encode(EngineBlox.OWNER_ROLE, EngineBlox.FunctionPermission(WETH_WITHDRAW_SELECTOR, timeDelay, w))
+        );
+        roles[1] = IRuntimeRBAC.RoleConfigAction(
+            IRuntimeRBAC.RoleConfigActionType.ADD_FUNCTION_TO_ROLE,
+            abi.encode(EngineBlox.OWNER_ROLE, EngineBlox.FunctionPermission(EngineBlox.NATIVE_TRANSFER_SELECTOR, timeDelay, n))
+        );
+        EngineBlox.MetaTransaction memory m = _ownerSigned(
+            account,
+            ownerPk,
+            IRuntimeRBAC.roleConfigBatchRequestAndApprove.selector,
+            RuntimeRBACDefinitions.ROLE_CONFIG_BATCH,
+            RuntimeRBACDefinitions.ROLE_CONFIG_BATCH_EXECUTE_SELECTOR,
+            abi.encode(roles)
+        );
+        _as(setupPk);
+        uint256 txId = account.roleConfigBatchRequestAndApprove(m);
+        _requireCompleted(account, vm.addr(ownerPk), txId, "withdraw role config");
     }
 
     /// Makes `plan` the only broadcaster at once. Adoption only adds limits, so it need not wait;

@@ -8,7 +8,8 @@ import { BasicAccount } from "@bloxchain/contracts/account/BasicAccount.sol";
 import { BasicFactory } from "@bloxchain/contracts/factory/BasicFactory.sol";
 import { IERC20, ISwapRouter02 } from "../src/interfaces/IUniswap.sol";
 
-/// Creates a plan account on Base (mainnet or a local fork of it) and requests adoption of the plan;
+/// Creates a plan account on Base (mainnet or a local fork of it), with the owner's time-delayed withdraw rights for
+/// proceeds (PlanSetup._configureWithdraw), and requests adoption of the plan;
 /// run Adopt.s.sol next to approve it once the request is mined.
 ///   OWNER_PK   the insider; owns the Bloxchain account
 ///   SETUP_PK   broadcaster during setup only; hands the role to the plan at the end
@@ -59,6 +60,7 @@ contract Deploy is Script, PlanSetup {
         IERC20(token).transfer(address(account), deposit);
 
         _configureAccount(account, ownerPk, setupPk, agent, token);
+        _configureWithdraw(account, ownerPk, setupPk, WETH); // the owner's only way to take proceeds out, on the timelock
 
         uint16 tranches = uint16(vm.envOr("TRANCHES", uint256(4)));
         _as(setupPk);
