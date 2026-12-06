@@ -51,6 +51,9 @@ export function founderSide(cfg: Pick<Config, "name" | "deployment">): Map<strin
   // The team's own relay account and its faucet-funded test bidder: the funding check looks back one hop, so both must be listed.
   add("0x3AaAe578f1F6bBE9705363DE4354d64d6a09C8B7", "the team account");
   add("0x3360E68e600312A1222D28bC9566BAFa1115DCC9", "the team's test bidder");
+  // shortcut: team-linked wallets the one-hop funding check missed on tranche 6, listed by hand; a multi-hop trace is the upgrade.
+  add("0x77ed0fef5e9DFB34e776adb11c29dd19d382745C", "a team-linked wallet");
+  add("0x4Cad616405225AEb9Bc20B9AD680c5483b913b71", "a team-linked wallet");
   return side;
 }
 
