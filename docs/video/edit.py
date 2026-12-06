@@ -9,7 +9,7 @@ import json, os, subprocess
 FPS, LEAD, GAP, TAIL = 30, 0.3, 0.7, 2.0
 TARGET = 239.5  # the user asked for 4:00 exactly; ETHGlobal rejects anything over 4:00
 MIN_GAP, MIN_TAIL = 0.3, 1.0
-HOME = os.path.expanduser("~/projects/.cache/public-plan-video")  # durable: survives a scratchpad wipe
+HOME = os.path.expanduser("~/projects/.cache/public-plan-video")  # durable: survives a temp-folder wipe
 MAX_TOTAL = 240.0  # hard limit, checked with ffprobe on the output
 
 

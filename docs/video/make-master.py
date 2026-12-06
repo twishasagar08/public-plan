@@ -1,5 +1,5 @@
 """make-master.py TAKE_DIR LINES.json: turn the timestamped screencast frames into a 30 fps master and copy the take's
-cue log to the durable folder (edit.HOME), so the voiced build still works after the scratchpad is cleared."""
+cue log to the durable folder (edit.HOME), so the voiced build still works after the temp folder is cleared."""
 import bisect, json, os, shutil, subprocess, sys
 from edit import FPS, HOME
 take, lines = sys.argv[1], sys.argv[2]

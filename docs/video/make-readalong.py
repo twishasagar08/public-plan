@@ -57,7 +57,7 @@ ol.all li{margin:6px 0}ol.all li.on{color:var(--ink)}ol.all b{font:600 12px ui-m
     <li>Leave a <b>1-second pause between lines</b>. That pause is how the build splits the lines, so don't skip it.</li>
     <li>If you trip over a line, pause, then read the whole line again. Re-recording the whole take is better if it happens more than twice.</li>
     <li>Stop, then save it as <code>~/Desktop/public-plan-voice.m4a</code> (File → Save, name <code>public-plan-voice</code>, Desktop).</li>
-    <li>Tell Claude it is saved. The build, <code>python3 docs/video/build-voice.py ~/Desktop/public-plan-voice.m4a</code>, does the rest.</li>
+    <li>Once it is saved, run <code>python3 docs/video/build-voice.py ~/Desktop/public-plan-voice.m4a</code>; it does the rest.</li>
   </ol>
   <p class="note">Expected voice file: about __LEN__ if you read along with the video (__N__ lines, about __SP__ s of speech plus the pauses). The finished video is always exactly 3:59.5: the build measures each line and spreads the remaining time evenly over the pauses. Only your speech counts: it must total under __MAXSP__ s, so read at a normal pace and don't stretch the lines.</p>
   <h2>All lines</h2>
