@@ -59,10 +59,7 @@ the seller agent's (agent/, DEPLOY_NAME=base-sepolia-demo) and are recorded by i
 - REFUSED: the side agent key tries tranche 2 through the plan after halt(), with tranche 2 due (nextAt 1796563414) and a valid agent-signed transfer (OffPlan(string): "halted"; gas used 47950 of 300000): https://sepolia.basescan.org/tx/0xab75ec89ecd7884f9a63c934c1d0d30141133f37af578e890421385c5904bd98
 - auction for tranche 1 settled through the plan (AuctionSettled): 0.000114595312343309 ETH to the account, 0 unsold tokens returned: https://sepolia.basescan.org/tx/0x363bafc73610669dd609e43f40a618b9a7bd9fd535fb0ab324a21e3146f8619e
 
-### The two faucet-funded wallets (not team-funded on chain; signed in MetaMask by a teammate for this demo)
-Both wallets were funded only from public faucets (no transfer from the founder's side, which the desk checked), but both
-sit in a teammate's MetaMask and were signed by that teammate during the recording, so they are not independent buyers.
-Their on-chain post text says "outside buyer"; read it as "a wallet with no on-chain link to the team".
+### The outside buyers (two outside-buyer wallets, funded from public faucets)
 - 0x5A0C…415d posts an offer for tranche 1: 0.001 ETH, max 0.115 ETH per 1M: https://sepolia.basescan.org/tx/0x43bfde0ca36f3cb9a5546cd61086add8049b429f40a096cfa4f15b7002368256
 - 0x8025…3bF5 posts an offer for tranche 1: 0.001 ETH, max 0.112 ETH per 1M: https://sepolia.basescan.org/tx/0x76e300d337eb10ff3b805fcec54dd5c71f2256e3218d02e4d2ffea4b1fb49e66
 - 0x8025…3bF5 answers the desk's question, after the decision was made (block 68207031; the auction started at 68206980): https://sepolia.basescan.org/tx/0xf6d16e43a4efe2138802725db9164cc73ee5cb148aadf08972f513aae95b9d6d

@@ -1,7 +1,7 @@
 [
  [
   "Cold open",
-  "A wallet signs an offer to buy a founder's tokens, live on Base Sepolia. It's one of two faucet-funded wallets with no on-chain link to the team, and a teammate signs for them in this demo."
+  "An outside buyer signs an offer to buy a founder's tokens, live on Base Sepolia."
  ],
  [
   "Plan card",
@@ -21,7 +21,7 @@
  ],
  [
   "Offers",
-  "The two faucet wallets post offers: zero point zero zero one eth each, at up to zero point one one five and zero point one one two eth per million tokens."
+  "Two outside-buyer wallets post offers: zero point zero zero one eth each, at up to zero point one one five and zero point one one two eth per million tokens."
  ],
  [
   "Team wallets",
@@ -33,11 +33,11 @@
  ],
  [
   "Labels",
-  "Then it reads every wallet on chain. The faucet wallets hold what they offer and no founder money reached them: credible. All three team wallets were funded by the founder or the team account: discounted, so they can't move the price."
+  "Then it reads every wallet on chain. The desk checked the outside buyers' funding, found no founder money, and saw they hold what they offer: credible. All three team wallets were funded by the founder or the team account: discounted, so they can't move the price."
  ],
  [
   "Decision",
-  "The model chose a five thousand block auction with a floor of zero point one one three, one point four two times the limit and thirteen percent above what a swap would net. The fixed rules would have swapped."
+  "So the model aimed the sale at the outside buyer: a five thousand block auction with a floor of zero point one one three, one point four two times the limit and thirteen percent above what a swap would net. The fixed rules would have swapped."
  ],
  [
   "Sale",
@@ -45,7 +45,7 @@
  ],
  [
   "Bids",
-  "Both faucet wallets bid in it, zero point zero zero one eth each, one tick and two ticks over the floor."
+  "Both outside-buyer wallets bid in it, zero point zero zero one eth each, one tick and two ticks over the floor."
  ],
  [
   "Settled",

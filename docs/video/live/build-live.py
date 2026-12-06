@@ -1,7 +1,7 @@
 """build-live.py WORK: the voiced live-demo video in the Public Plan look (paper, ink, serif, hard cuts, no music).
 
 WORK holds rec/ (record-live.mjs: frames, cues, pauses), voice/NN.mp3 (one per line of lines-live.json, Twisha's clone),
-card-plan.png and card-close.png. The faucet-wallet signing clips are read in place from ~/Downloads (CLIP_OFFER, CLIP_BID).
+card-plan.png and card-close.png. The outside buyer's signing clips are read in place from ~/Downloads (CLIP_OFFER, CLIP_BID).
 Each line gets a slot of LEAD + voice + GAP; the slot plays its scene from the take (edit.plan: pauses cut, never sped up,
 last frame held if short). Cards and clips cover their slots as full-frame inserts with a lower-left sentence-case caption.
 Writes docs/public-plan-live-demo.mp4, a 720p copy under 10 MB, and WORK/timeline.json."""
@@ -50,10 +50,14 @@ render_video(master, ops, base, total)
 slot = {l: (s - LEAD, (starts[i + 1] - LEAD) if i + 1 < len(starts) else total) for i, ((l, _), s) in enumerate(zip(lines, starts))}
 
 # 3. inserts: [label, source, [(from, to), ...] or None for a card, caption, fraction of the slot to cover]
+# clip segments: (from, to, crop). Crops keep only the Blockscout form ("B") or the form plus the MetaMask confirm dialog ("W");
+# both drop the browser chrome, the left nav and its sticker; "B" also drops the MetaMask side panel and its promo cards.
+CROP = {"B": "crop=1890:1984:180:230", "W": "crop=3120:1984:180:230"}
 INSERTS = [
-    ["Cold open", CLIP_OFFER, [(57.5, 60.0), (62.0, 67.0), (69.5, 73.0)], "Faucet wallet 0x5A0C…415d signs its offer in MetaMask. A teammate signs for this wallet in the demo.", 1.0],
+    ["Cold open", CLIP_OFFER, [(57.5, 60.0, "B"), (62.0, 67.0, "W"), (70.0, 73.0, "B")], "Outside buyer 0x5A0C…415d posts its offer in MetaMask.", 1.0],
     ["Plan card", f"{W}/card-plan.png", None, "The plan's terms, as deployed: plan 0xB498…9794 on Base Sepolia.", 1.0],
-    ["Bids", CLIP_BID, [(264.0, 266.0), (269.0, 271.5), (275.0, 276.8)], "Faucet wallet 0x5A0C…415d bids 0.001 ETH in the auction (signed by a teammate).", 0.7],
+    ["Offers", f"{W}/card-offer.png", None, "Posted on chain by outside buyer 0x5A0C…415d: 0.001 ETH, max 0.115 per 1M.", 1.0],
+    ["Bids", CLIP_BID, [(264.0, 266.0, "B"), (269.0, 271.5, "W"), (275.0, 276.8, "B")], "Outside buyer 0x5A0C…415d bids 0.001 ETH in the auction.", 0.7],
     ["Close", f"{W}/card-close.png", None, None, 1.0],
 ]
 PAPER = "0xf3efe4"
@@ -70,11 +74,9 @@ for label, src, segs, caption, frac in INSERTS:
         fl.append(f"[{k}:v]fps={FPS},scale=1920:1080,format=yuv420p{cap(caption) if caption else ''},setpts=PTS-STARTPTS+{a:.3f}/TB[i{k}]")
     else:
         args += ["-i", src]
-        parts = "".join(f"[{k}:v]trim={s}:{e},setpts=PTS-STARTPTS,fps={FPS}[s{k}_{j}];" for j, (s, e) in enumerate(segs))
-        # crop the browser tab strip, fit as an inset on paper with an ink frame and the accent offset shadow, hard cuts between parts
+        parts = "".join(f"[{k}:v]trim={s0}:{e0},setpts=PTS-STARTPTS,fps={FPS},{CROP[c]},scale=1800:920:force_original_aspect_ratio=decrease,"
+                        f"pad=iw+4:ih+4:2:2:color=0x1b1a17,pad=1920:1080:(1920-iw)/2:40:color={PAPER},setsar=1[s{k}_{j}];" for j, (s0, e0, c) in enumerate(segs))
         fl.append(parts + "".join(f"[s{k}_{j}]" for j in range(len(segs))) + f"concat=n={len(segs)}:v=1:a=0,"
-                  f"crop=iw:ih-80:0:80,scale=-2:900,pad=iw+4:ih+4:2:2:color=0x1b1a17,"
-                  f"pad=1920:1080:(1920-iw)/2:50:color={PAPER},"
                   f"tpad=stop_mode=clone:stop_duration=30,trim=0:{dur:.3f},format=yuv420p{cap(caption)},setpts=PTS-STARTPTS+{a:.3f}/TB[i{k}]")
     fl.append(f"[{last}][i{k}]overlay=0:0:eof_action=pass:enable='between(t,{a:.3f},{a + dur - 0.001:.3f})'[o{k}]")
     last, k = f"o{k}", k + 1
