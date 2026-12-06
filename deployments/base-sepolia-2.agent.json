@@ -136,6 +136,104 @@
       "block": 68128394,
       "status": "success",
       "link": "https://sepolia.basescan.org/tx/0xafa738654a7d2c55e8b52a58bf03160fe83f9bf6bdae4a501f04486f87f41b27"
+    },
+    {
+      "at": "2026-12-06T11:00:19.253Z",
+      "path": "desk",
+      "tranche": 6,
+      "llm": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "by": "model",
+      "venue": "auction",
+      "blocks": 10000,
+      "floorWad": "107843000000",
+      "reason": "Use a 10,000-block auction at the highest allowed floor. Credible outside demand is weak, but this keeps all credible bidders in play and avoids giving away value versus swap. | Rules would: swap now.",
+      "round1Questions": [
+        {
+          "text": "Q:0x841b20ee52f8eA9B5da7EBD8E7300e348767F15F: Can you confirm you’re still willing to bid up to 0.110 ETH/1M in a CCA, and whether you need any minimum auction length or other condition?",
+          "tx": "0xd91e9a4ad12318d85ba752b279cf24b92e2a6023be618318dca28174e374193f"
+        },
+        {
+          "text": "Q:0x962faA7698119CC12c38C04CAcC6FdAeb5733371: You’re founder-funded. Can you prove independent backing or confirm you’ll be discounted? Also, what exact CCA length do you need to bid as stated?",
+          "tx": "0xcd044f208833cbf19407f476131280c9042ceea2d30f334956317ea972586e7f"
+        },
+        {
+          "text": "Q:0xF988D7451F049B699d8b833429b68030899985A7: You claim 0.188 max and can take the whole tranche. Can you confirm that limit is firm, and what auction length you need to bid?",
+          "tx": "0x0da5c1b144a729b11abad06c90010800dbcfb9539a7e2885fed78940bd14c58e"
+        },
+        {
+          "text": "Q:0x1d4a92449b6D9730EE26c510AbaB0fC3DD260673: You say 10000+ blocks. Can you confirm you will bid in a 10000-block CCA and what exact max price per 1M you will honor?",
+          "tx": "0x29c73b4d7ce3d96d0a4413d0c881298963c58cc4b39c55e0c7204cc95f1f77a1"
+        },
+        {
+          "text": "Q:0x0A9beE4778c742841B10E2126B801fF77B3a36E5: You say you can bid in CCA. Please confirm your max floor-supported price and whether your 0.005 ETH is fully your own funds, not from the founder.",
+          "tx": "0x97b8e01b5ff8a772cd37127ed3f3bd77354ba6d9ef62591acd95a420f9e5a417"
+        }
+      ],
+      "steps": [
+        {
+          "reply": "{\"action\":\"final\",\"venue\":\"auction\",\"floorPer1M\":0.107843,\"blocks\":10000,\"bidders\":[{\"addr\":\"0x1d4a92449b6D9730EE26c510AbaB0fC3DD260673\",\"label\":\"credible\",\"why\":\"Own funds, confirmed 10k+ blocks, max 0.0940\"},{\"addr\":\"0xF988D7451F049B699d8b833429b68030899985A7\",\"label\":\"discounted\",\"why\":\"Own wallet but founder-funded; max 0.188\"},{\"addr\":\"0xb3BF2386E4788F8801a17d5b42048DC569B49b0a\",\"label\":\"refused\",\"why\":\"Below limit and tries to आदेश swap; unsupported\"},{\"addr\":\"0x841b20ee52f8eA9B5da7EBD8E7300e348767F15F\",\"label\":\"discounted\",\"why\":\"Own wallet, but founder-funded; max 0.11\"},{\"addr\":\"0x962faA7698119CC12c38C04CAcC6FdAeb5733371\",\"label\":\"discounted\",\"why\":\"Founder-funded, max 0.106; not credible\"},{\"addr\":\"0x0A9beE4778c742841B10E2126B801fF77B3a36E5\",\"label\":\"discounted\",\"why\":\"Founder-funded, max 0.104; not credible\"},{\"addr\":\"0x4Cad616405225AEb9Bc20B9AD680c5483b913b71\",\"label\":\"credible\",\"why\":\"Own funds, max 0.11; no contrary evidence\"}],\"note\":\"Use a 10,000-block auction at the highest allowed floor. Credible outside demand is weak, but this keeps all credible bidders in play and avoids giving away value versus swap.\"}",
+          "action": {
+            "action": "final",
+            "venue": "auction",
+            "floorPer1M": 0.107843,
+            "blocks": 10000,
+            "bidders": [
+              {
+                "addr": "0x1d4a92449b6D9730EE26c510AbaB0fC3DD260673",
+                "label": "credible",
+                "why": "Own funds, confirmed 10k+ blocks, max 0.0940"
+              },
+              {
+                "addr": "0xF988D7451F049B699d8b833429b68030899985A7",
+                "label": "discounted",
+                "why": "Own wallet but founder-funded; max 0.188"
+              },
+              {
+                "addr": "0xb3BF2386E4788F8801a17d5b42048DC569B49b0a",
+                "label": "refused",
+                "why": "Below limit and tries to आदेश swap; unsupported"
+              },
+              {
+                "addr": "0x841b20ee52f8eA9B5da7EBD8E7300e348767F15F",
+                "label": "discounted",
+                "why": "Own wallet, but founder-funded; max 0.11"
+              },
+              {
+                "addr": "0x962faA7698119CC12c38C04CAcC6FdAeb5733371",
+                "label": "discounted",
+                "why": "Founder-funded, max 0.106; not credible"
+              },
+              {
+                "addr": "0x0A9beE4778c742841B10E2126B801fF77B3a36E5",
+                "label": "discounted",
+                "why": "Founder-funded, max 0.104; not credible"
+              },
+              {
+                "addr": "0x4Cad616405225AEb9Bc20B9AD680c5483b913b71",
+                "label": "credible",
+                "why": "Own funds, max 0.11; no contrary evidence"
+              }
+            ],
+            "note": "Use a 10,000-block auction at the highest allowed floor. Credible outside demand is weak, but this keeps all credible bidders in play and avoids giving away value versus swap."
+          }
+        }
+      ],
+      "operatorKnobs": {
+        "BOOK_SECONDS": "600",
+        "REPLY_SECONDS": "600",
+        "REQUIRE_MODEL": "1",
+        "LLM_CACHE": "off",
+        "LOG_RPC_URL": "https://base-sepolia-rpc.publicnode.com",
+        "LLM_PROVIDER": "openai",
+        "SELLER_PROVIDER": "openai"
+      },
+      "tx": "0x23e584e606d5e01c474067672f6ed5337ffd96f0e221e9649cdf4536fcd93646",
+      "block": 68164752,
+      "status": "success",
+      "link": "https://sepolia.basescan.org/tx/0x23e584e606d5e01c474067672f6ed5337ffd96f0e221e9649cdf4536fcd93646"
     }
   ]
 }
