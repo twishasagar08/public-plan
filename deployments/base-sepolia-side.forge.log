@@ -1,0 +1,207 @@
+No files changed, compilation skipped
+Script ran successfully.
+
+== Logs ==
+  token 0xb10F89083746e71935af605e62Cd719a14D59027
+  pool 0xaDa03F3Bd7FDbBa4b5A8B8dc7D3f81C405F24Abe
+  position 86733
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 8331143
+
+Estimated amount required: 0.000091642573 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/Pool.s.sol/84532/run-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/Pool.s.sol/84532/run-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  setup done; account holds 61000000000000000000000
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 9967569
+
+Estimated amount required: 0.000109643259 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/setup-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/setup-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  held txId 5
+  releaseTime 1796617931
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 608788
+
+Estimated amount required: 0.000006696668 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/held-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/held-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  settled txId 5
+  seconds before releaseTime 86393
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 366048
+
+Estimated amount required: 0.000004026528 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/approve-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/approve-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  plan 0x061464a0229417e81aD28B33fbc56AC9BFA619fa
+  adoption txId 7
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 5726599
+
+Estimated amount required: 0.000062992589 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/plan-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/plan-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  plan adopted; only broadcaster: 0x061464a0229417e81aD28B33fbc56AC9BFA619fa
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 435091
+
+Estimated amount required: 0.000004786001 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/adopt-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/adopt-latest.json
+No files changed, compilation skipped
+Warning: Found invalid setup function "setup()" did you mean "setUp()"?
+Script ran successfully.
+
+== Logs ==
+  auction 0xf1eD396c9E7bB3D11F19f61674F4b1d020112287
+
+## Setting up 1 EVM.
+
+==========================
+
+Chain 84532
+
+Estimated gas price: 0.011 gwei
+
+Estimated total gas used for script: 6108875
+
+Estimated amount required: 0.000067197625 ETH
+
+==========================
+
+
+==========================
+
+ONCHAIN EXECUTION COMPLETE & SUCCESSFUL.
+
+Transactions saved to: /Users/sudeepgowda/projects/public-plan/contracts/broadcast/SideDemo.s.sol/84532/auction-latest.json
+
+Sensitive values saved to: /Users/sudeepgowda/projects/public-plan/contracts/cache/SideDemo.s.sol/84532/auction-latest.json
