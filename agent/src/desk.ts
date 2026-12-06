@@ -48,6 +48,9 @@ export function founderSide(cfg: Pick<Config, "name" | "deployment">): Map<strin
   add(cfg.deployment.plan, "the plan contract");
   add(cfg.deployment.setup ?? SETUP_KEYS[cfg.name], "the setup key");
   add(cfg.deployment.agent, "the agent key");
+  // The team's own relay account and its faucet-funded test bidder: the funding check looks back one hop, so both must be listed.
+  add("0x3AaAe578f1F6bBE9705363DE4354d64d6a09C8B7", "the team account");
+  add("0x3360E68e600312A1222D28bC9566BAFa1115DCC9", "the team's test bidder");
   return side;
 }
 
