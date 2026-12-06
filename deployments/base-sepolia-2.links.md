@@ -123,3 +123,6 @@
 - SETTLE: the team bidder settles the ended auction through the plan (anyone may settle; AuctionSettled): 0.001039993039992 ETH to the account, all 10,000 tokens sold, 0 unsold: https://sepolia.basescan.org/tx/0xa8e686c003017c17728ed495b53cd9ddf37b76f8bdb21245960247674f12bd94
 - EXIT (team bidder): its bid set the clearing price, so it exits by exitPartiallyFilledBid (exitBid reverts CannotExitBid for a bid at the clearing price): https://sepolia.basescan.org/tx/0x832d23b7deffb85e00f6faa7939eb26964c9081ac210ed2d8bbd2725f0178c84
 - CLAIM (team bidder): 10,000 PPTEST claimed (claimTokens): https://sepolia.basescan.org/tx/0x7c77180a4edf8de6b40781b47f02617abc3fa45b91ec0331dfaae5ef513a863d
+
+### Test bidder on base-sepolia-2: the team's own wallet, funded from a public Base Sepolia faucet, not by the founder (from 2026-12-06 08:14 UTC)
+- OFFER (test bidder, the team's own wallet, funded from a public Base Sepolia faucet, not by the founder) for tranche 5: commits 0.005 ETH at up to 0.104 per 1M; "Team wallet funded from a public faucet, not by the founder. 0.005 ETH held in this wallet for tranche 5; I pay up to 0.104 ETH per 1M token": https://sepolia.basescan.org/tx/0xc292d05b1b341f1993019dc0d7c5a2bf2e9ee56fdfeb3d290108c1b7bb5639a2

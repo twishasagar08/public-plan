@@ -27,7 +27,8 @@ const wethAbi = parseAbi(["function withdraw(uint256)"]);
 const cfg = loadConfig();
 if (!process.env.PP_BIDDER_PK) throw new Error("PP_BIDDER_PK not set");
 const c = personaChain(cfg, process.env.PP_BIDDER_PK as Hex);
-setTxHeader(`Test bidder on ${cfg.name}: the team's own wallet, funded by the founder`);
+const WHO = process.env.BIDDER_WHO ?? "the team's own wallet funded by the founder"; // e.g. the faucet-funded team wallet
+setTxHeader(`Test bidder on ${cfg.name}: ${WHO}`);
 await assertChain(c, cfg);
 const me = c.signer.address;
 const link = (h: string) => `${cfg.net.explorer}/tx/${h}`;
@@ -63,8 +64,8 @@ if (cmd === "offer" || cmd === "say") {
   const p = await readPlan(c as never, cfg);
   const [eth, price, ...rest] = cmd === "offer" ? args : ["0", "0", ...args];
   const text = rest.join(" ");
-  const what = cmd === "offer" ? `OFFER (test bidder, the team's own wallet funded by the founder) for tranche ${p.sold + 1}: commits ${eth} ETH at up to ${price} per 1M; "${text.slice(0, 140)}"`
-    : `the test bidder (the team's own wallet funded by the founder) posts in the book for tranche ${p.sold + 1}: "${text.slice(0, 140)}"`;
+  const what = cmd === "offer" ? `OFFER (test bidder, ${WHO}) for tranche ${p.sold + 1}: commits ${eth} ETH at up to ${price} per 1M; "${text.slice(0, 140)}"`
+    : `the test bidder (${WHO}) posts in the book for tranche ${p.sold + 1}: "${text.slice(0, 140)}"`;
   const r = await post(c as never, cfg, p.sold, text, parseEther(eth), price === "0" ? 0n : wadFrom1M(Number(price)), { label: `bidder${cmd === "offer" ? "Offer" : "Say"}${p.sold + 1}`, what });
   console.log(`posted for tranche ${p.sold + 1}: ${r.status} ${link(r.transactionHash)}`);
 } else if (cmd === "unwrap") {
@@ -80,7 +81,7 @@ if (cmd === "offer" || cmd === "say") {
   const price = floor + (floor / 100n) * ticks; // the plan sets tickSpacing = floor / 100; a bid must clear the floor by a tick
   console.log(`auction ${auction}, floor ${per1M((floor * 10n ** 18n) >> 96n).toPrecision(4)} per 1M, ends block ${e.args.endBlock}; bidding ${args[0]} ETH at ${per1M((price * 10n ** 18n) >> 96n).toPrecision(4)} per 1M`);
   await send(auction, ccaAbi, "submitBid", [price, value, me, "0x"], value, `bidderBid${tranche + 1}`,
-    `BID (test bidder, the team's own wallet funded by the founder): ${args[0]} ETH in the CCA auction for tranche ${tranche + 1}, ${ticks} tick(s) over the floor`);
+    `BID (test bidder, ${WHO}): ${args[0]} ETH in the CCA auction for tranche ${tranche + 1}, ${ticks} tick(s) over the floor`);
 } else if (cmd === "claim") {
   const tranche = Number(args[0] ?? (await readPlan(c as never, cfg)).sold - 1);
   const e = await auctionFor(tranche);
