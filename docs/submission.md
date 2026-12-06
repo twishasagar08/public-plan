@@ -58,8 +58,8 @@ this is not a completed 1-day wait, and the held operation was a token transfer 
 tranche 1 through a Uniswap CCA auction (floor 1.06x the limit), which the team's own bidder wallet bid into; it settled with 0.0006 ETH raised and
 6,686 tokens sold, above tokens sold x limit, and the unsold 3,314 went back to the account. Every transaction is in deployments/base-sepolia-side.links.md.
 
-Side demo 2 (a second side account, not the live plan): the model (OpenAI gpt-5.4-mini) decided twice to sell a tranche
-to a named buyer, the team's own bidder wallet. Both times a fixed sensitive-sale rule in code held the sale: the tranche
+Side demo 2 (a second side account, not the live plan): the model (OpenAI gpt-5.4-mini) decided three times to sell a tranche
+to a team buyer wallet (case C read a real on-chain offer from a founder-funded team test wallet). Each time a fixed sensitive-sale rule in code held the sale: the tranche
 was above 1% of the pool's depth, or the price within 5% of the limit. The side agent key filed each transfer through
 executeWithTimeLock and wrote the model's reason on chain. Case A: the reviewer's direct early approval was refused
 (BeforeReleaseTime), then its meta-approval settled the transfer early, skipping the release time by design; with no
@@ -69,6 +69,8 @@ https://sepolia.basescan.org/tx/0xa443e277e2764aebdc16469d5d74c3fca7952f4f4f6cfa
 Case B: the reviewer cancelled during the hold (a cancel right the founder granted in one role batch), and the tokens
 stayed in the account.
 https://sepolia.basescan.org/tx/0x74384e2ac2a5631a58867188ba489d27e17a4fc3df52726839895025f939e285
+Case C: the buyer and price came from a real on-chain post in the live plan's book; the reviewer cancelled it too.
+https://sepolia.basescan.org/tx/0xc90636ab22081fd46f04d5f6a080ed31012794b9519a14ecbe64c1c3f070c28f
 The operator chose the buyer, the sizes, the thresholds and which case to approve or cancel, and wrote the buyer's
 "offer" into the prompt: that wallet posted no offer on chain and paid nothing. Only the token
 leg runs: no payment. Every transaction is in deployments/base-sepolia-side2.links.md.
@@ -139,7 +141,7 @@ on the team's laptop, with no hosted runner, so two runners never share one key.
 - Tests: 46 agent unit tests (`npm test` in `agent/`) and 40 Foundry tests against a fork of Base mainnet (including a
   fuzz of whole plans, an over-subscribed auction that sells out, the withdraw path, rounding to the wei, and token
   accounting). On Base Sepolia the agent CLI
-  sold tranches 2 to 4 of the first plan and tranches 1 and 2 of the second.
+  sold tranches 2 to 4 of the first plan and tranches 1 to 6 of the second.
 
 **Prize tracks:** Uniswap Foundation, Bloxchain
 
