@@ -215,6 +215,55 @@ contract SideDemo is Script, PlanSetup {
         console.log("seconds before releaseTime", releaseTime - block.timestamp);
     }
 
+    // ---------- side-2 (scripts/testnet/held-sale.sh): the reviewer may also cancel a held transfer ----------
+
+    /// One owner-signed role batch: a new role SIDE_REVIEW_CANCEL for the reviewer key, which may cancel a held token
+    /// transfer directly (cancelTimeLockExecution). EngineBlox checks the cancel action on both the execution selector
+    /// (transfer) and the handler (cancelTimeLockExecution). A new role, because SIDE_REVIEWER already holds the transfer
+    /// selector and addFunctionToRole refuses a selector twice on one role.
+    function cancelRights() external {
+        _load();
+        bytes4 transfer = EngineBlox.ERC20_TRANSFER_SELECTOR;
+        bytes4[] memory transferOnly = new bytes4[](1);
+        transferOnly[0] = transfer;
+        uint16 cancel = EngineBlox.addActionToBitmap(0, EngineBlox.TxAction.EXECUTE_TIME_DELAY_CANCEL);
+        bytes32 role = keccak256("SIDE_REVIEW_CANCEL");
+        IRuntimeRBAC.RoleConfigActionType addFn = IRuntimeRBAC.RoleConfigActionType.ADD_FUNCTION_TO_ROLE;
+        IRuntimeRBAC.RoleConfigAction[] memory r = new IRuntimeRBAC.RoleConfigAction[](4);
+        r[0] = IRuntimeRBAC.RoleConfigAction(IRuntimeRBAC.RoleConfigActionType.CREATE_ROLE, abi.encode("SIDE_REVIEW_CANCEL", uint256(1)));
+        r[1] = IRuntimeRBAC.RoleConfigAction(IRuntimeRBAC.RoleConfigActionType.ADD_WALLET, abi.encode(role, vm.addr(reviewerPk)));
+        r[2] = IRuntimeRBAC.RoleConfigAction(addFn, abi.encode(role, EngineBlox.FunctionPermission(transfer, cancel, transferOnly)));
+        r[3] = IRuntimeRBAC.RoleConfigAction(
+            addFn,
+            abi.encode(role, EngineBlox.FunctionPermission(GuardControllerDefinitions.CANCEL_TIMELOCK_EXECUTION_SELECTOR, cancel, transferOnly))
+        );
+        _roleBatch(r, "reviewer cancel rights");
+        console.log("reviewer may cancel held transfers");
+    }
+
+    /// The reviewer cancels a held transfer during its hold. Checks the record is CANCELLED, the release time had not
+    /// come, and no token moved: the account and the named recipient hold what they held before.
+    function cancel(uint256 txId) external {
+        _load();
+        address token = vm.envAddress("SIDE_TOKEN");
+        address to = vm.envAddress("HELD_TO");
+        _viewAs(vm.addr(ownerPk));
+        EngineBlox.TxRecord memory t = account.getTransaction(txId);
+        require(t.status == EngineBlox.TxStatus.PENDING, "transfer is not held");
+        require(block.timestamp < t.releaseTime, "the hold is over");
+        uint256 accountBefore = IERC20(token).balanceOf(address(account));
+        uint256 toBefore = IERC20(token).balanceOf(to);
+        _as(reviewerPk);
+        account.cancelTimeLockExecution(txId);
+        _viewAs(vm.addr(ownerPk));
+        require(account.getTransaction(txId).status == EngineBlox.TxStatus.CANCELLED, "not cancelled");
+        require(IERC20(token).balanceOf(address(account)) == accountBefore, "account balance moved");
+        require(IERC20(token).balanceOf(to) == toBefore, "recipient balance moved");
+        console.log("cancelled txId", txId);
+        console.log("seconds before releaseTime", t.releaseTime - block.timestamp);
+        console.log("account still holds", accountBefore);
+    }
+
     // ---------- item 2: a CCA auction on the current PublicPlan ----------
 
     function plan() external {
