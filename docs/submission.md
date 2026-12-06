@@ -154,9 +154,9 @@ on the team's laptop, with no hosted runner, so two runners never share one key.
 - Demo video: to be added.
 
 **Owner checklist before submitting (not done yet):**
-- [ ] Submit the Uniswap Developer Feedback Form, with the link to FEEDBACK.md above.
-- [ ] Submit the Bloxchain Builder Feedback Form, with the repo URL and the link to FEEDBACK.md.
-- [ ] Once both are sent, add this line to the submission write-up: "Uniswap Developer Feedback Form and Bloxchain Builder Feedback Form completed."
+- [x] Submit the Uniswap Developer Feedback Form, with the link to FEEDBACK.md above.
+- [x] Submit the Bloxchain Builder Feedback Form, with the repo URL and the link to FEEDBACK.md.
+- [x] Once both are sent, add this line to the submission write-up: "Uniswap Developer Feedback Form and Bloxchain Builder Feedback Form completed."
 - [x] Ran `scripts/testnet/deploy.sh` on Base Sepolia (6 Dec 2026 IST); links filled in from `deployments/base-sepolia.links.md`.
 - [x] Ran the agent CLI on Base Sepolia for tranche 2 (CCA auction, settled; 2026-12-05 20:24 UTC); links in the README.
 - [x] Ran the negotiated book on Base Sepolia for tranches 3 and 4 (2026-12-05 21:23-22:36 UTC); links in the README.
