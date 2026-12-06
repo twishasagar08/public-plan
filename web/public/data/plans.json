@@ -20,6 +20,11 @@
           "tranche": 2,
           "by": "model",
           "path": "desk"
+        },
+        {
+          "tranche": 3,
+          "by": "model",
+          "path": "desk"
         }
       ]
     },
@@ -58,6 +63,8 @@
     "/data/books/base-sepolia-2-t1-r1.json",
     "/data/books/base-sepolia-2-t1-r2.json",
     "/data/books/base-sepolia-2-t2-r1.json",
+    "/data/books/base-sepolia-2-t2-r2.json",
+    "/data/books/base-sepolia-2-t3-r1.json",
     "/data/books/base-sepolia-t2-r1.json",
     "/data/books/base-sepolia-t2-r2.json",
     "/data/books/base-sepolia-t3-r1.json",
