@@ -160,3 +160,4 @@
 ### The agent CLI on base-sepolia-2 (seller model openai gpt-5.4-mini, REQUIRE_MODEL=1, BOOK_SECONDS=600) (from 2026-12-06 11:00 UTC)
 - the agent sells tranche 6 (10,000 tokens) by a 10000-block Uniswap CCA auction, floor 0.1078 ETH per 1M, through the plan (TrancheAuctioned): "Use a 10,000-block auction at the highest allowed floor. Credible outside demand is weak, but this keeps all credible bidders in play and avoids giving away val": https://sepolia.basescan.org/tx/0x23e584e606d5e01c474067672f6ed5337ffd96f0e221e9649cdf4536fcd93646
 - VERDICT posted in the book for tranche 6: auction 10000 blocks, floor 0.108 per 1M (1.27x limit): https://sepolia.basescan.org/tx/0x8416991e9ef0a442fdd98548b624139392845a460e1efcdb6ad5600535f6fd14
+- auction for tranche 6 settled through the plan (AuctionSettled): 0.0010892153892143 ETH to the account, 0 unsold tokens returned: https://sepolia.basescan.org/tx/0x0587a788ee92e481eec88e93d2efbc2dca230f587953c60e43d7b9bac9871eee

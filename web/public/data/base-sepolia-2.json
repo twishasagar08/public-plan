@@ -588,6 +588,16 @@
       "label": "auction for tranche 5 settled through the plan (AuctionSettled): 0.001039993039992 ETH to the account, 0 unsold tokens returned",
       "hash": "0x026802f9c2a95bf6dd1d9d6944c1d7f23fe06a136fafcf03b8abf8fceb9f38e5",
       "kind": "step"
+    },
+    {
+      "label": "the agent sells tranche 6 (10,000 tokens) by a 10000-block Uniswap CCA auction, floor 0.1078 ETH per 1M, through the plan (TrancheAuctioned): \"Use a 10,000-block auction at the highest allowed floor. Credible outside demand is weak, but this keeps all credible bidders in play and avoids giving away val\"",
+      "hash": "0x23e584e606d5e01c474067672f6ed5337ffd96f0e221e9649cdf4536fcd93646",
+      "kind": "step"
+    },
+    {
+      "label": "VERDICT posted in the book for tranche 6: auction 10000 blocks, floor 0.108 per 1M (1.27x limit)",
+      "hash": "0x8416991e9ef0a442fdd98548b624139392845a460e1efcdb6ad5600535f6fd14",
+      "kind": "step"
     }
   ]
 }

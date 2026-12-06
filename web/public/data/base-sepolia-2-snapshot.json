@@ -12,14 +12,14 @@
   "start": 1796516564,
   "interval": 7200,
   "tranches": 6,
-  "sold": 5,
+  "sold": 6,
   "trancheMax": "10000000000000000000000",
   "minPriceWad": "84660593387",
-  "nextAt": 1796554747,
-  "remaining": "10000000000000000000000",
+  "nextAt": 1796562019,
+  "remaining": "0",
   "coolingOffSec": 86400,
   "balances": {
-    "token": "10000000000000000000000",
+    "token": "0",
     "eth": "2079986079984000",
     "weth": "2904137254711576"
   },
@@ -95,6 +95,21 @@
       "settleTx": "0x026802f9c2a95bf6dd1d9d6944c1d7f23fe06a136fafcf03b8abf8fceb9f38e5",
       "time": 1796547547,
       "block": 68128394
+    },
+    {
+      "index": 5,
+      "kind": "auction",
+      "amount": "10000000000000000000000",
+      "proceeds": null,
+      "unsold": null,
+      "auction": "0x29bbc8412BfA73F910A48E0872A05D404Fc9D700",
+      "endBlock": 68174752,
+      "floorWad": "107843107843",
+      "reason": "Use a 10,000-block auction at the highest allowed floor. Credible outside demand is weak, but this keeps all credible bidders in play and avoids giving away value versus swap. | Rules would: swap now.",
+      "tx": "0x23e584e606d5e01c474067672f6ed5337ffd96f0e221e9649cdf4536fcd93646",
+      "settleTx": null,
+      "time": 1796554819,
+      "block": 68164752
     }
   ],
   "changes": [
@@ -788,6 +803,24 @@
       "text": "Firm. 0.00188 ETH committed, and I’m good up to 0.188 ETH per 1M tokens — that’s my ceiling. I can take the whole tranche, so set the floor accordingly and don’t leave value on the table. Auction length? I can bid within the window; make it count.",
       "time": 1796548261,
       "tx": "0x3bea2fea4d3c8b55fe034f7fcf742080d4781adff373d156bc89c4b37818554f"
+    },
+    {
+      "tranche": 5,
+      "from": "0x4Cad616405225AEb9Bc20B9AD680c5483b913b71",
+      "amount": "1000000000000000",
+      "priceWad": "110000000000",
+      "text": "outside buyer",
+      "time": 1796554442,
+      "tx": "0xf6d80edcc4503b9deb392529ccd7ed4b1f3dc41e8ff003e43f56e1c10264f6e9"
+    },
+    {
+      "tranche": 5,
+      "from": "0x4a9b1E16f794b581527BB8D2E4974560D3e12fD4",
+      "amount": "0",
+      "priceWad": "0",
+      "text": "VERDICT: auction 10000 blocks, floor 0.108 per 1M (1.27x limit). 0x1d4a…0673 discounted: 0.025 ETH, covers 43.665x its offer, funded from the founder's side (ETH 0.0200 from the founder); 0xF988…85A7 discounted: 0.0017 ETH, covers 0.903x its offer, funded from the founder's side (ETH 0.0100 from the founder); 0xb3BF…9b0a refused: 0.010 ETH, covers 25.025x its offer, funded from the founder's side (ETH 0.0100 from the founder); 0x841b…F15F discounted: 0.025 ETH, covers 6.25x its offer, funded from the founder's side (ETH 0.0250 from the team account); 0x962f…3371 discounted: 0.025 ETH, covers 8.333x its offer, funded from the founder's side (ETH 0.0250 from the founder); 0x0A9b…36E5 discounted: 0.025 ETH, covers 5x its offer, funded from the founder's side (ETH 0.0250 from the founder); 0x4Cad…3b71 credible: 0.10 ETH, covers 100x its offer. Rules would: swap now.",
+      "time": 1796554820,
+      "tx": "0x8416991e9ef0a442fdd98548b624139392845a460e1efcdb6ad5600535f6fd14"
     }
   ],
   "bids": [
@@ -804,11 +837,18 @@
       "price": "8239673758618998651810",
       "amount": "5000000000000000",
       "tx": "0x1efcbfbba62357fb3116353c39b171869c6aae39792a912e83e38f33d4d9619e"
+    },
+    {
+      "auction": "0x29bbc8412BfA73F910A48E0872A05D404Fc9D700",
+      "owner": "0x4Cad616405225AEb9Bc20B9AD680c5483b913b71",
+      "price": "8629653386970824374850",
+      "amount": "1100000000000000",
+      "tx": "0x7232a667bfc651f86120228cb0159609eb203543717c1ff099ff13c5e86d8fe3"
     }
   ],
-  "now": 1796551262,
-  "block": 68146969,
-  "logsTo": 68146969,
+  "now": 1796556498,
+  "block": 68173147,
+  "logsTo": 68173147,
   "governance": {
     "sdk": "2.0.2",
     "protocolVersion": "1.1.0",
@@ -942,8 +982,8 @@
         "newBroadcaster": null
       }
     ],
-    "block": 68147004,
-    "now": 1796551269
+    "block": 68173170,
+    "now": 1796556502
   },
   "refused": [
     {
@@ -1005,7 +1045,7 @@
   "attempts": {
     "early": {
       "refused": true,
-      "says": "OffPlan(\"too early\")"
+      "says": "OffPlan(\"plan finished\")"
     },
     "big": {
       "refused": true,
@@ -1037,10 +1077,10 @@
     },
     "changeNow": {
       "refused": true,
-      "says": "BeforeReleaseTime(1796603111, 1796551275)"
+      "says": "BeforeReleaseTime(1796603111, 1796556507)"
     }
   },
-  "readAt": 1796551275,
+  "readAt": 1796556507,
   "testnet": true,
   "explorer": "https://sepolia.basescan.org",
   "run": "base-sepolia-2"

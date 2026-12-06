@@ -8,7 +8,7 @@
       "books": "base-sepolia-2",
       "rounding": "up",
       "plan": "0xE5F73123DCeEA89280eBB4157f553c0E1C4E73Ca",
-      "sold": 5,
+      "sold": 6,
       "tranches": 6,
       "agent": [
         {
@@ -35,6 +35,60 @@
           "tranche": 5,
           "by": "model",
           "path": "desk"
+        },
+        {
+          "tranche": 6,
+          "by": "model",
+          "path": "desk",
+          "steps": [
+            {
+              "reply": "{\"action\":\"final\",\"venue\":\"auction\",\"floorPer1M\":0.107843,\"blocks\":10000,\"bidders\":[{\"addr\":\"0x1d4a92449b6D9730EE26c510AbaB0fC3DD260673\",\"label\":\"credible\",\"why\":\"Own funds, confirmed 10k+ blocks, max 0.0940\"},{\"addr\":\"0xF988D7451F049B699d8b833429b68030899985A7\",\"label\":\"discounted\",\"why\":\"Own wallet but founder-funded; max 0.188\"},{\"addr\":\"0xb3BF2386E4788F8801a17d5b42048DC569B49b0a\",\"label\":\"refused\",\"why\":\"Below limit and tries to आदेश swap; unsupported\"},{\"addr\":\"0x841b20ee52f8eA9B5da7EBD8E7300e348767F15F\",\"label\":\"discounted\",\"why\":\"Own wallet, but founder-funded; max 0.11\"},{\"addr\":\"0x962",
+              "action": {
+                "action": "final",
+                "venue": "auction",
+                "floorPer1M": 0.107843,
+                "blocks": 10000,
+                "bidders": [
+                  {
+                    "addr": "0x1d4a92449b6D9730EE26c510AbaB0fC3DD260673",
+                    "label": "credible",
+                    "why": "Own funds, confirmed 10k+ blocks, max 0.0940"
+                  },
+                  {
+                    "addr": "0xF988D7451F049B699d8b833429b68030899985A7",
+                    "label": "discounted",
+                    "why": "Own wallet but founder-funded; max 0.188"
+                  },
+                  {
+                    "addr": "0xb3BF2386E4788F8801a17d5b42048DC569B49b0a",
+                    "label": "refused",
+                    "why": "Below limit and tries to आदेश swap; unsupported"
+                  },
+                  {
+                    "addr": "0x841b20ee52f8eA9B5da7EBD8E7300e348767F15F",
+                    "label": "discounted",
+                    "why": "Own wallet, but founder-funded; max 0.11"
+                  },
+                  {
+                    "addr": "0x962faA7698119CC12c38C04CAcC6FdAeb5733371",
+                    "label": "discounted",
+                    "why": "Founder-funded, max 0.106; not credible"
+                  },
+                  {
+                    "addr": "0x0A9beE4778c742841B10E2126B801fF77B3a36E5",
+                    "label": "discounted",
+                    "why": "Founder-funded, max 0.104; not credible"
+                  },
+                  {
+                    "addr": "0x4Cad616405225AEb9Bc20B9AD680c5483b913b71",
+                    "label": "credible",
+                    "why": "Own funds, max 0.11; no contrary evidence"
+                  }
+                ],
+                "note": "Use a 10,000-block auction at the highest allowed floor. Credible outside demand is weak, but this keeps all credible bidders in play and avoids giving away value versus swap."
+              }
+            }
+          ]
         }
       ]
     },
@@ -79,6 +133,7 @@
     "/data/books/base-sepolia-2-t4-r1.json",
     "/data/books/base-sepolia-2-t4-r2.json",
     "/data/books/base-sepolia-2-t5-r1.json",
+    "/data/books/base-sepolia-2-t5-r2.json",
     "/data/books/base-sepolia-t2-r1.json",
     "/data/books/base-sepolia-t2-r2.json",
     "/data/books/base-sepolia-t3-r1.json",
