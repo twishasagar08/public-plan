@@ -74,7 +74,7 @@ function DeployTxs({ x, run }: { x: string; run: string }) {
       <p className="muted small">
         From deployments/{run}.links.md: written by scripts/testnet/deploy.sh, then {run === "base-sepolia"
           ? "the AI agent's runs for tranches 2 to 4 and the governance hold-then-cancel (5 Dec 2026 UTC)"
-          : "each agent run and governance step"} added after it. Demo buyers, the test bidder and the recovery key are the team's own wallets, funded by the founder; they are not independent buyers.
+          : "each agent run and governance step"} added after it. The demo buyer personas and the recovery key are the team's own wallets, funded by the founder. The tranche 4 test bidder 0x3360…DCc9 is also the team's: it got a public-faucet drip relayed through the team account 0x3AaA… (tx 0xd8f6453c…), not founder money. None of these are independent buyers.
       </p>
       <ol>
         {net.txs.map((t) => (
