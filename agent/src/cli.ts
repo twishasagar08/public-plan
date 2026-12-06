@@ -128,7 +128,7 @@ async function tick() {
     await post(c, cfg, t, "NOTE: round 1 done, no questions; deciding when the tranche is due.", 0n, 0n,
       { label: `agentNote${t + 1}`, what: `NOTE: the agent closes round 1 of tranche ${t + 1} without questions` });
     if (!due) return console.log("round 1 done without questions");
-    return execute(out, amount, t, p);
+    return execute(out, amount, t, p, []);
   }
   if (!due) return console.log(`waiting for tranche ${t + 1}, due in ${Number(p.nextAt - p.now)} s`);
   const lastQ = Math.max(0, ...asked.map((x) => x.at));
@@ -138,10 +138,10 @@ async function tick() {
   const out = await runDesk(c, cfg, { ...desk, posts, round: 2 });
   saveTranscript(cfg.name, t, 2, { at: new Date().toISOString(), llm: llmIdentity(llm), out });
   if (out.kind !== "final") return console.log("round 2 did not decide; will try again next tick");
-  await execute(out, amount, t, p);
+  await execute(out, amount, t, p, asked.map((q) => ({ text: q.text, tx: q.tx })));
 }
 
-async function execute(out: Extract<DeskOutcome, { kind: "final" }>, amount: bigint, t: number, p: Awaited<ReturnType<typeof readPlan>>) {
+async function execute(out: Extract<DeskOutcome, { kind: "final" }>, amount: bigint, t: number, p: Awaited<ReturnType<typeof readPlan>>, round1Questions: { text: string; tx: string }[]) {
   const d = out.decision;
   const cards = out.bidders.map((b) =>
     `${short(b.addr)} ${b.label}: ${num(b.eth)} ETH${b.weth ? ` + ${num(b.weth)} WETH` : ""}` +
@@ -156,7 +156,9 @@ async function execute(out: Extract<DeskOutcome, { kind: "final" }>, amount: big
     hold(t, p.now, RETRY_SECONDS);
     return console.log(`REQUIRE_MODEL=1 and the model gave no allowed decision: selling nothing; deciding again in ${RETRY_SECONDS} s`);
   }
-  const who = { path: "desk", tranche: t + 1, llm: d.by === "model" ? llmIdentity(llm) : null, by: d.by, venue: d.venue, blocks: d.blocks, floorWad: d.floorWad, reason };
+  const who = { path: "desk", tranche: t + 1, llm: d.by === "model" ? llmIdentity(llm) : null, by: d.by, venue: d.venue, blocks: d.blocks, floorWad: d.floorWad, reason,
+    // the deciding round's steps: each model reply, the action it proposed, and what code refused or failed (the long prompt stays in the books/ transcript)
+    round1Questions, steps: out.steps.map(({ prompt: _, ...s }) => s) };
   if (d.venue === "wait") {
     hold(t, p.now, WAIT_SECONDS);
     record(who);
