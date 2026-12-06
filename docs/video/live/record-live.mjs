@@ -299,11 +299,11 @@ await cue('Book opens');
 await zoom(s2, '#p', await rows(s2, 'opened the book for tranche 1', 0), 1.9, 1000);
 await settle();
 
-// ───────── the public book on Blockscout: OPEN, the faucet wallets' offers ─────────
-const logs = await hop(cdp, () => scout(`/address/${dep.plan}?tab=logs`, 'Posted'));
+// ───────── the public book on Blockscout: OPEN, the outside buyers' offers ─────────
+const logs = await hop(cdp, () => scout(`/address/${dep.plan}?tab=logs`, /Posted|TrancheSwapped|TrancheAuctioned/));
 cdp = await capture(logs);
 await jump(logs, 900, 500);
-await cue('Faucet wallets');
+await cue('Outside wallets');
 const friend = logs.getByText(/0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d|0x8025d7a4F9F2Dc559013ee876Ac463c7B97f3bF5/i).first();
 if (await friend.count()) { await pageTo(logs, friend, 260); await to(logs, friend, 0.3); await sleep(1500); }
 else { console.log('  WARNING: no friend address visible on the logs tab'); await flick(logs, 600, 1200); }
@@ -332,7 +332,7 @@ const desk = await hop(cdp, async () => { const t = await termPage('desk.html');
 cdp = await capture(desk);
 await cue('Labels');
 await ended(desk);
-await zoom(desk, '#p', await rows(desk, '^Faucet-A', 1), 1.7, 1000); await sleep(2600);
+await zoom(desk, '#p', await rows(desk, '^Outside-A', 1), 1.7, 1000); await sleep(2600);
 await zoom(desk, '#p', await rows(desk, '^Team-2', 1), 1.7, 900);
 facts.deskRows = await desk.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean));
 await settle();
