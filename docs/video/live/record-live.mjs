@@ -272,17 +272,41 @@ const mark = (t, re) => t.evaluate((re) => {
 const playTo = async (t, k) => { if (k === 0) await t.evaluate(() => window.__play()); else await t.evaluate(() => window.__resume()); await marker(t, k); };
 async function playEnd(file) { const t = await termPage(file); await t.evaluate(() => window.__play()); return t; }
 
-// ───────── cold open + plan card: covered by the signing clip and the filed-plan card in the edit ─────────
+// ───────── intro: the project's own site, recorded fresh (home hero, its story chapters, then /how "The parts") ─────────
 let page = await open('/');
+// today's take only: hide the home console (the older plan's totals) and the 6-tranche illustration label
+await page.addStyleTag({ content: '.hero .console, .hero .sim-hud{visibility:hidden!important}' });
 let cdp = await capture(page);
 await jump(page, 760, 470);
+await cue('Intro problem');
+await move(page, 700, 430); await sleep(2500); await move(page, 980, 520);
+await settle();
+await cue('Intro idea');
+for (const h of ['The plan is locked in', 'Changes wait in the open']) {
+  const ch = page.locator('h2', { hasText: h }).first();
+  await flick(page, 700, 1500); await sleep(1800);
+  if (await ch.count()) facts['chapter: ' + h] = true;
+}
+await settle();
+const how = await hop(cdp, async () => {
+  const p = await open('/how');
+  await p.locator('h2', { hasText: 'The parts' }).first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + scrollY - 110));
+  await sleep(1500); return p;
+});
+cdp = await capture(how);
+await jump(how, 720, 500);
+await cue('Intro how');
+for (const k of ['Bloxchain account', 'Public Plan contract', 'Selling agent', 'Uniswap']) {
+  const h3 = how.locator('h3', { hasText: k }).first();
+  if (await h3.count()) { await to(how, h3, 0.3); await sleep(1700); }
+}
+facts.howParts = await text(how.locator('h2', { hasText: 'The parts' }).locator('xpath=..')).catch(() => null);
+await settle();
+
+// ───────── cold open + plan card: covered by the outside buyer's signing clip and the plan card in the edit ─────────
 await cue('Cold open');
 await settle();
 await cue('Plan card');
-await settle();
-await cue('Problem');
-await move(page, 700, 470); await sleep(2500);
-await flick(page, 900, 2200); await sleep(800);
 await settle();
 
 // ───────── the agent's terminal: terms read from the chain, then OPEN ─────────
@@ -388,22 +412,6 @@ const reason = ref.getByText(/halted/).first();
 if (await reason.count()) { await to(ref, reason, 0.3); facts.revertText = await text(reason); }
 await settle();
 
-// ───────── the earlier live plan and the v4 hook (the site) ─────────
-const plan = await hop(cdp, () => open('/plan'));
-cdp = await capture(plan);
-await jump(plan, 900, 560);
-await cue('History');
-facts.planStats = await text(plan.locator('.stats')).catch(() => null);
-await move(plan, 640, 420); await sleep(2000);
-await settle();
-
-const proof = await hop(cdp, async () => { const p = await open('/proof'); await p.evaluate(() => document.getElementById('v4-hook')?.scrollIntoView({ block: 'start' })); await sleep(1500); return p; });
-cdp = await capture(proof);
-await jump(proof, 900, 500);
-await cue('V4 hook');
-facts.v4Panel = await text(proof.locator('#v4-hook')).catch(() => null);
-await move(proof, 640, 360); await sleep(1500);
-await settle();
 await cue('Close'); // covered by the closing card in the edit
 await settle();
 await sleep(1000);
