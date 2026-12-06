@@ -15,3 +15,6 @@ deployments/rehearse.json
 web/public/data/books/rehearse-*
 deployments/dryrun.json
 web/public/data/books/dryrun-*
+
+# draft demo videos stay local until the owner publishes one
+docs/*.mp4
