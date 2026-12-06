@@ -200,4 +200,8 @@ a.addr:hover { color: var(--pink); }
 .chip { max-width: 100%; } .chip .dot { flex: none; }
 @keyframes live-pulse { 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .run-switch .on .dot.live { animation: none; } }
+/* three runs: live and fork side by side, the recorded first plan's longer tab on its own row */
+.run-switch .seg.n3 { display: inline-grid; grid-template-columns: auto auto; }
+.run-switch .seg.n3 button.first { grid-column: 1 / -1; order: 3; }
 @media (max-width: 420px) { .run-switch .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .run-switch button { padding: 8px 8px; font-size: 0.64rem; justify-content: center; white-space: normal; text-align: center; } }
+@media (max-width: 420px) { .run-switch .seg.n3 { display: grid; grid-template-columns: 1fr 1fr; } }

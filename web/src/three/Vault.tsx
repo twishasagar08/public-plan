@@ -12,12 +12,12 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { vault, type Hud } from "./store";
 
-const N = 8; // bolts = tranches in the simulation
 const C = new THREE.Vector3(0, 2.5, 0); // door centre
 const POOL = new THREE.Vector3(3.3, 0.03, 3.1);
 const SPARK = new THREE.Vector3(-1.15, 3.05, 0.5);
-const boltAngle = (i: number) => Math.PI / 2 - (i * Math.PI * 2) / N;
-const boltPos = (i: number, r = 1.72) => new THREE.Vector3(C.x + Math.cos(boltAngle(i)) * r, C.y + Math.sin(boltAngle(i)) * r, 0.5);
+// n bolts = the plan's n tranches
+const boltAngle = (i: number, n: number) => Math.PI / 2 - (i * Math.PI * 2) / n;
+const boltPos = (i: number, n: number, r = 1.72) => new THREE.Vector3(C.x + Math.cos(boltAngle(i, n)) * r, C.y + Math.sin(boltAngle(i, n)) * r, 0.5);
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -161,21 +161,22 @@ const CAMS: [number[], number[]][] = [
   [[0.4, 3.4, 12.5], [-1.6, 2.2, 0]], // cooling-off: the bezel and the pool
 ];
 
-function Scene({ onHud }: { onHud: (h: Hud) => void }) {
+function Scene({ onHud, n }: { onHud: (h: Hud) => void; n: number }) {
+  const N = n; // bolts = tranches; the scene is remounted when the count changes
   const { camera, size, gl, scene } = useThree();
   const tex = useMemo(brushed, []);
   const wall = useMemo(wallGeometry, []);
   const doorGeo = useMemo(() => new THREE.LatheGeometry(DOOR_PROFILE, 160), []);
   const u = useMemo(() => ({
     uTime: { value: 0 }, uFlow: { value: 0 }, uEth: { value: 0 }, uRefuse: { value: 0 }, uArc: { value: 0 }, uFlare: { value: 0 },
-    uPx: { value: 60 }, uFrom: { value: boltPos(0) },
-  }), []);
+    uPx: { value: 60 }, uFrom: { value: boltPos(0, N) },
+  }), [N]);
   const steel = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#848c9a", metalness: 1, roughness: 0.38, roughnessMap: tex, clearcoat: 0.3, clearcoatRoughness: 0.3, envMapIntensity: 0.45 }), [tex]);
   const chrome = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#d7dce4", metalness: 1, roughness: 0.16, envMapIntensity: 0.8 }), []);
   const gunmetal = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#2a2f3a", metalness: 0.9, roughness: 0.45, envMapIntensity: 0.9 }), []);
   const facePlate = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#1c212b", metalness: 0.95, roughness: 0.42, roughnessMap: tex, envMapIntensity: 0.6 }), [tex]);
   const wallMat = useMemo(() => new THREE.MeshPhysicalMaterial({ color: "#0c0f15", metalness: 0.4, roughness: 0.82, envMapIntensity: 0.35 }), []);
-  const sockets = useMemo(() => Array.from({ length: N }, () => new THREE.MeshStandardMaterial({ color: "#1a1d24", emissive: new THREE.Color("#f5c26b"), emissiveIntensity: 0.25, metalness: 0.6, roughness: 0.4 })), []);
+  const sockets = useMemo(() => Array.from({ length: N }, () => new THREE.MeshStandardMaterial({ color: "#1a1d24", emissive: new THREE.Color("#f5c26b"), emissiveIntensity: 0.25, metalness: 0.6, roughness: 0.4 })), [N]);
   const tickMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#000", emissive: new THREE.Color("#f5c26b"), emissiveIntensity: 1.6 }), []);
   const poolMat = useMemo(() => new THREE.ShaderMaterial({ vertexShader: uvVert, fragmentShader: poolFrag, uniforms: u, transparent: true, depthWrite: false }), [u]);
   const bezelMat = useMemo(() => new THREE.ShaderMaterial({ vertexShader: uvVert, fragmentShader: bezelFrag, uniforms: u }), [u]);
@@ -219,7 +220,7 @@ function Scene({ onHud }: { onHud: (h: Hud) => void }) {
     sim.current.t += dt * (1 + Math.min(5, s.velocity * 0.004)); // fast scrolling runs the time-lapse faster
     s.velocity *= 0.92;
 
-    /* --- simulation: eight tranches, an early sale refused along the way, then a proposed change cools off --- */
+    /* --- simulation: the plan's tranches, an early sale refused along the way, then a proposed change cools off --- */
     const P = 4.2, cycle = N * P + 7, t = sim.current.t % cycle;
     const open = new Array(N).fill(0);
     let flow = 0, eth = 0, refuse = 0, arc = 0, flare = 0, handA = 0, from = 0, hud: Hud;
@@ -261,7 +262,7 @@ function Scene({ onHud }: { onHud: (h: Hud) => void }) {
     cc.arc += (arc - cc.arc) * e; cc.flare += (flare - cc.flare) * e; cc.hand += (handA - cc.hand) * e;
     cc.ghost += ((arc > 0.05 ? 1 : 0) - cc.ghost) * e;
     u.uFlow.value = cc.flow; u.uEth.value = cc.eth; u.uRefuse.value = cc.refuse; u.uArc.value = cc.arc; u.uFlare.value = cc.flare;
-    u.uFrom.value.copy(boltPos(from));
+    u.uFrom.value.copy(boltPos(from, N));
     for (let i = 0; i < N; i++) {
       cc.open[i] += (open[i] - cc.open[i]) * e;
       const h = heads.current[i];
@@ -322,7 +323,7 @@ function Scene({ onHud }: { onHud: (h: Hud) => void }) {
         <mesh material={facePlate} position={[0, 0, 0.345]}><circleGeometry args={[1.13, 128]} /></mesh>
         <mesh material={chrome} position={[0, 0, 0.35]}><torusGeometry args={[1.13, 0.018, 12, 128]} /></mesh>
         {Array.from({ length: N }, (_, i) => {
-          const a = boltAngle(i);
+          const a = boltAngle(i, N);
           return (
             <group key={i} position={[Math.cos(a) * 1.72, Math.sin(a) * 1.72, 0]}>
               <mesh ref={(el) => { heads.current[i] = el; }} material={chrome} rotation-x={Math.PI / 2} position={[0, 0, 0.36]}>
@@ -374,7 +375,7 @@ function Scene({ onHud }: { onHud: (h: Hud) => void }) {
   );
 }
 
-export default function Vault({ onHud }: { onHud: (h: Hud) => void }) {
+export default function Vault({ onHud, n }: { onHud: (h: Hud) => void; n: number }) {
   const wrap = useRef<HTMLDivElement>(null);
   return (
     <div ref={wrap} className="vault-canvas" aria-label="Simulation of a Public Plan: a vault door whose bolts open one tranche at a time, tokens flowing to a pink Uniswap pool and ETH flowing back, an early sale sparking off the door">
@@ -385,7 +386,7 @@ export default function Vault({ onHud }: { onHud: (h: Hud) => void }) {
         gl={{ antialias: false, powerPreference: "high-performance" }}
         onCreated={() => requestAnimationFrame(() => wrap.current?.classList.add("ready"))}
       >
-        <Scene onHud={onHud} />
+        <Scene key={n} onHud={onHud} n={n} />
       </Canvas>
     </div>
   );

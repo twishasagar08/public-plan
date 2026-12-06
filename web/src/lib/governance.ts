@@ -16,7 +16,7 @@ import {
   txActionName,
   type OfficialAddressesFile,
 } from "@bloxchain/sdk";
-import { decodeAbiParameters, type Address, type Chain, type Hex, type PublicClient } from "viem";
+import { decodeAbiParameters, keccak256, toHex, type Address, type Chain, type Hex, type PublicClient } from "viem";
 import { base } from "viem/chains";
 
 export type Permission = { selector: Hex; fn: string; actions: string[]; handlers: string[] };
@@ -45,23 +45,33 @@ export type Governance = {
 };
 
 const TRANSFER = EngineBlox.ERC20_TRANSFER_SELECTOR;
+const WETH_WITHDRAW = "0x2e1a7d4d" as Hex; // WETH.withdraw(uint256): the owner's time-delayed unwrap of proceeds
+const NATIVE = EngineBlox.NATIVE_TRANSFER_SELECTOR as Hex;
+/** Functions shown even on the system roles: token transfers, and the owner's withdraw rights where a plan grants them. */
+const SHOWN = new Set([TRANSFER, WETH_WITHDRAW, NATIVE].map((x) => x.toLowerCase()));
 const KNOWN: Record<string, string> = {
   [TRANSFER.toLowerCase()]: "transfer(address,uint256)",
+  [WETH_WITHDRAW]: "withdraw(uint256)",
+  [NATIVE.toLowerCase()]: "native ETH transfer(recipient chosen at request)",
   [GUARD_CONTROLLER_FUNCTION_SELECTORS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR.toLowerCase()]: "requestAndApproveExecution(MetaTransaction)",
 };
 const OPS: Record<string, string> = Object.fromEntries(Object.entries(OPERATION_TYPES).map(([k, v]) => [v.toLowerCase(), k]));
+// the owner's withdraw rights (contracts/script/PlanSetup.sol, _configureWithdraw) use these two operation names
+OPS[keccak256(toHex("WETH_WITHDRAW"))] ??= "WETH_WITHDRAW";
+OPS[keccak256(toHex("NATIVE_TRANSFER"))] ??= "NATIVE_TRANSFER";
 
 /** Every read is made as the owner: Bloxchain gates its role and transaction views, and an anonymous eth_call is refused. */
 export async function readGovernance(client: PublicClient, account: Address, owner: Address): Promise<Governance> {
   const chain: Chain = client.chain ?? base; // Base, or Base Sepolia: both are official Bloxchain networks
   const acct = new GuardController(client, undefined, account, chain, owner);
   const { factory } = getOfficialBasicMint(resolveOfficialNetwork(official as unknown as OfficialAddressesFile, chain.id));
-  const [protocolVersion, timelock, roleHashes, pendingIds, targets, minted, head] = await Promise.all([
+  const [protocolVersion, timelock, roleHashes, pendingIds, targets, withdrawTargets, minted, head] = await Promise.all([
     acct.protocolVersion(),
     acct.getTimeLockPeriodSec(),
     acct.getSupportedRoles(),
     acct.getPendingTransactions(),
     acct.getFunctionWhitelistTargets(TRANSFER),
+    acct.getFunctionWhitelistTargets(WETH_WITHDRAW).catch(() => [] as Address[]), // not registered on the first plan's account
     new BasicFactory(client, undefined, factory, chain).isClone(account),
     client.getBlock(),
   ]);
@@ -75,7 +85,7 @@ export async function readGovernance(client: PublicClient, account: Address, own
       const [roleName, , maxWallets, , isProtected] = role as unknown as [string, Hex, bigint, bigint, boolean];
       const info = { roleName, maxWallets, isProtected };
       const shown = (perms as { functionSelector: Hex; grantedActionsBitmap: number; handlerForSelectors: Hex[] }[]).filter(
-        (p) => !info.isProtected || p.functionSelector.toLowerCase() === TRANSFER.toLowerCase(),
+        (p) => !info.isProtected || SHOWN.has(p.functionSelector.toLowerCase()),
       );
       const permissions = await Promise.all(
         shown.map(async (p) => ({
@@ -106,7 +116,10 @@ export async function readGovernance(client: PublicClient, account: Address, own
     factory,
     mintedByOfficialFactory: minted,
     roles,
-    whitelist: [{ fn: "transfer(address,uint256)", selector: TRANSFER, targets }],
+    whitelist: [
+      { fn: "transfer(address,uint256)", selector: TRANSFER, targets },
+      ...(withdrawTargets.length ? [{ fn: "withdraw(uint256)", selector: WETH_WITHDRAW, targets: withdrawTargets }] : []),
+    ],
     pending,
     block: Number(head.number),
     now: Number(head.timestamp),

@@ -1,0 +1,46 @@
+{
+  "live": "base-sepolia-2",
+  "first": "base-sepolia",
+  "plans": {
+    "base-sepolia-2": {
+      "deployment": "/data/base-sepolia-2.json",
+      "snapshot": "/data/base-sepolia-2-snapshot.json",
+      "books": "base-sepolia-2",
+      "rounding": "up",
+      "plan": "0xE5F73123DCeEA89280eBB4157f553c0E1C4E73Ca",
+      "sold": 1,
+      "tranches": 6
+    },
+    "base-sepolia": {
+      "deployment": "/data/base-sepolia.json",
+      "snapshot": "/data/base-sepolia-snapshot.json",
+      "books": "base-sepolia",
+      "rounding": "1wei",
+      "plan": "0x045CA6c5CC4ECE682E315D11BC7A926ee509872C",
+      "sold": 4,
+      "tranches": 4
+    }
+  },
+  "bookFiles": [
+    "/data/books/base-sepolia-2-t0-r1.json",
+    "/data/books/base-sepolia-2-t0-r2.json",
+    "/data/books/base-sepolia-2-t1-r1.json",
+    "/data/books/base-sepolia-t2-r1.json",
+    "/data/books/base-sepolia-t2-r2.json",
+    "/data/books/base-sepolia-t3-r1.json",
+    "/data/books/base-sepolia-t3-r2.json",
+    "/data/books/dryrun-t0-r1.json",
+    "/data/books/dryrun-t0-r2.json",
+    "/data/books/dryrun-t1-r1.json",
+    "/data/books/dryrun-t1-r2.json",
+    "/data/books/dryrun-t2-r1.json",
+    "/data/books/dryrun-t2-r2.json",
+    "/data/books/forklive-t0-r1.json",
+    "/data/books/forklive-t0-r2.json",
+    "/data/books/forklive-t1-r1.json",
+    "/data/books/forklive-t1-r2.json",
+    "/data/books/rehearse-t0-r1.json",
+    "/data/books/rehearse-t0-r2.json",
+    "/data/books/rehearse-t1-r1.json"
+  ]
+}

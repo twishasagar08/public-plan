@@ -55,7 +55,8 @@ function tranche(d: PlanData, o: { to?: Address; amount?: bigint; signer?: Addre
 
 export type Attempt = "early" | "big" | "elsewhere" | "talkedDown" | "founderRelays" | "founderSigns" | "drain" | "changeNow";
 /** ahead: set when "early" was asked about the tranche after the one that is due (see earlyCall) */
-export type Answer = { refused: boolean; says: string; raw?: Hex; ahead?: { tranche: number; nextAt: number } };
+/** unreached: no answer came back from the chain (rate limit, timeout, network). That is not a refusal, and not a pass. */
+export type Answer = { refused: boolean; says: string; raw?: Hex; ahead?: { tranche: number; nextAt: number }; unreached?: true };
 
 /** PublicPlan storage slot 0 packs `uint16 sold` (low 2 bytes) and `uint64 nextAt` (the next 8 bytes); read with
  *  `cast storage <plan> 0` against the deployed contract. */
@@ -68,7 +69,9 @@ const SLOT0 = ("0x" + "0".repeat(64)) as Hex;
 async function earlyCall(client: PublicClient, d: PlanData) {
   const head = await client.getBlock();
   const [sold, nextAt] = await Promise.all(["sold", "nextAt"].map((f) => client.readContract({ address: d.plan, abi: planClock, functionName: f } as never) as Promise<bigint | number>));
-  const now = Number(head.timestamp), due = now >= Number(nextAt) && Number(sold) + 1 < d.tranches;
+  // a sale after the due one exists: by the token budget where the contract keeps one, else by the tranche count
+  const more = d.remaining !== undefined ? BigInt(d.remaining) > BigInt(d.trancheMax) : Number(sold) + 1 < d.tranches;
+  const now = Number(head.timestamp), due = now >= Number(nextAt) && more;
   if (!due) return { ahead: undefined, override: undefined };
   const next = BigInt(now + d.interval), packed = (next << 16n) | BigInt(Number(sold) + 1);
   return {
@@ -85,8 +88,9 @@ export async function attempt(client: PublicClient, d: PlanData, which: Attempt)
     early: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector })) },
     big: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, amount: BigInt(d.trancheMax) + 1n })) },
     elsewhere: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, to: d.owner })) },
-    // a buyer agent talked the selling agent into an auction floor one wei under the limit
-    talkedDown: { from: d.agent, to: d.plan, data: encodeFunctionData({ abi, functionName: "sellByAuction", args: [tranche(d, { handlerSelector }), 2000, BigInt(d.minPriceWad) - 1n, "a buyer asked nicely"] }) },
+    // a buyer agent talked the selling agent into an auction floor one wei under the limit (5000 blocks: a length both
+    // plans accept, so the floor check is the one that answers)
+    talkedDown: { from: d.agent, to: d.plan, data: encodeFunctionData({ abi, functionName: "sellByAuction", args: [tranche(d, { handlerSelector }), 5000, BigInt(d.minPriceWad) - 1n, "a buyer asked nicely"] }) },
     founderRelays: { from: d.owner, to: d.plan, data: sell(tranche(d, { handlerSelector })) },
     founderSigns: { from: d.agent, to: d.plan, data: sell(tranche(d, { handlerSelector, signer: d.owner })) },
     // the founder asks the account, as its owner, to move every token to themselves
@@ -94,8 +98,9 @@ export async function attempt(client: PublicClient, d: PlanData, which: Attempt)
       d.token, 0n, ERC20_TRANSFER, encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [d.owner, BigInt(d.balances.token)]), 200_000n, keccak256(toHex("ERC20_TRANSFER"))] }) },
     changeNow: { from: d.owner, to: d.account, data: encodeFunctionData({ abi, functionName: "updateBroadcasterDelayedApproval", args: [BigInt(d.changes.find((c) => c.status === "pending")?.txId ?? 0)] }) },
   };
-  const early = which === "early" ? await earlyCall(client, d) : { ahead: undefined, override: undefined };
+  let early: Awaited<ReturnType<typeof earlyCall>> = { ahead: undefined, override: undefined };
   try {
+    if (which === "early") early = await earlyCall(client, d); // inside the try: an RPC failure here is "unreached" too
     await client.call({ account: calls[which].from, to: calls[which].to, data: calls[which].data, stateOverride: early.override });
     return { refused: false, says: "the call would go through", ahead: early.ahead };
   } catch (e) {
@@ -103,7 +108,7 @@ export async function attempt(client: PublicClient, d: PlanData, which: Attempt)
   }
 }
 
-/** The transaction the team actually sent for a move, if one was refused on-chain (deployments/base-sepolia.links.md). */
+/** The transaction the team actually sent for a move, if one was refused on-chain (deployments/<run>.links.md). */
 const SENT: Partial<Record<Attempt, RegExp>> = {
   early: /too early/i,
   talkedDown: /floor below limit/i,
@@ -122,7 +127,11 @@ export function sentRefusal(which: Attempt | null, d: PlanData): (Refused & { la
 /** The contracts' own words for a failed call: a known custom error decoded, else the raw selector or message. */
 export function decodeRevert(e: unknown): Answer {
   const raw = findData(e);
-  if (!raw) return { refused: true, says: (e as Error).message.split("\n")[0] };
+  if (!raw) {
+    // a revert the node reported without its data is still a refusal; anything else never reached the contracts
+    if (messages(e).some((m) => /execution reverted|revert/i.test(m))) return { refused: true, says: "execution reverted (the node gave no reason)" };
+    return { refused: false, unreached: true, says: "could not reach the chain; retrying" };
+  }
   try {
     const r = decodeErrorResult({ abi, data: raw });
     return { refused: true, says: `${r.errorName}(${r.args?.map((a) => (typeof a === "string" ? JSON.stringify(a) : String(a))).join(", ") ?? ""})`, raw };
@@ -145,6 +154,25 @@ export async function readRefused(client: PublicClient, label: string, hash: Hex
     }
   }
   return out;
+}
+
+function messages(e: unknown): string[] {
+  const out: string[] = [];
+  for (let x = e as { message?: unknown; details?: unknown; cause?: unknown } | undefined; x; x = x.cause as typeof x) {
+    if (typeof x.message === "string") out.push(x.message);
+    if (typeof x.details === "string") out.push(x.details);
+  }
+  return out;
+}
+
+/** attempt(), and when no answer came back, once more on the fallback RPC alone. onRetry shows the neutral state. */
+export async function attemptWithRetry(d: PlanData, which: Attempt, client: (rpc: string | string[]) => PublicClient, onRetry?: (a: Answer) => void): Promise<Answer> {
+  const rpcs = d.rpcs ?? (d.rpc ? [d.rpc] : []);
+  const first = await attempt(client(rpcs.length ? rpcs : d.rpc!), d, which);
+  if (!first.unreached) return first;
+  onRetry?.(first);
+  const second = await attempt(client(rpcs.at(-1) ?? d.rpc!), d, which);
+  return second.unreached ? { ...second, says: "could not reach the chain" } : second;
 }
 
 function findData(e: unknown): Hex | undefined {

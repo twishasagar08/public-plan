@@ -1,7 +1,5 @@
 {
   "live": {
-    "deployment": "/data/base-sepolia.json",
-    "snapshot": "/data/base-sepolia-snapshot.json",
     "rpc": "https://sepolia.base.org",
     "rpcs": [
       "https://sepolia.base.org",
@@ -23,6 +21,19 @@
     ],
     "explorer": "https://sepolia.basescan.org"
   },
+  "plans": [
+    {
+      "name": "base-sepolia-2",
+      "books": "base-sepolia-2",
+      "rounding": "up"
+    },
+    {
+      "name": "base-sepolia",
+      "books": "base-sepolia",
+      "rounding": "1wei",
+      "first": true
+    }
+  ],
   "personas": {
     "0xd85867183a6306f87f54983e466f4fc81b7f8ffb": "Fund (team demo buyer)",
     "0x30556c2af2a3cfcd1ac0a8ba0cb9f0a2a72bfc33": "Bluffer (team demo buyer)",

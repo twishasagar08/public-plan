@@ -11,7 +11,7 @@ function Addr({ d, id, name }: { d: PlanData; id: string; name?: string }) {
 
 /** What each role is for in this plan, in the holder's words. */
 const PURPOSE: Record<string, string> = {
-  OWNER_ROLE: "The founder. May propose a new plan, which then waits out the timelock in public.",
+  OWNER_ROLE: "The founder. May propose a new plan, which then waits out the timelock in public. Where listed below, may also take sale proceeds out, each time only after the same timelock; never the plan token.",
   BROADCASTER_ROLE: "The only address that may submit the account's signed requests. Here it is the plan contract itself.",
   RECOVERY_ROLE: "The key that can recover ownership if the owner key is lost. It holds no permission on token transfers.",
   PLAN_AGENT: "The selling agent. A role made for this plan: it may sign one kind of request and nothing else.",
@@ -20,12 +20,14 @@ const ORDER = ["OWNER_ROLE", "BROADCASTER_ROLE", "PLAN_AGENT", "RECOVERY_ROLE"];
 const VERB: Record<string, string> = {
   SIGN_META_REQUEST_AND_APPROVE: "sign",
   EXECUTE_META_REQUEST_AND_APPROVE: "relay",
+  EXECUTE_TIME_DELAY_REQUEST: "request, timelocked",
+  EXECUTE_TIME_DELAY_APPROVE: "approve after the timelock",
 };
 const fnName = (sig: string) => sig.split("(")[0];
-/** Which labelled transactions in deployments/base-sepolia.links.md are about governing the account (not selling):
+/** Which labelled transactions in deployments/<run>.links.md are about governing the account (not selling):
  *  its minting, roles, guard, the plan's adoption, plan changes, ownership and recovery requests, cancellations and
  *  timelock refusals. */
-export const GOVERNANCE_TX = /governed account minted|role config|guard whitelist|adoption|adopted|plan change|broadcaster|ownership|recovery|cancel|timelock|BeforeReleaseTime|RestrictedOwner|RestrictedRecovery|NoPermission/i;
+export const GOVERNANCE_TX = /governed account minted|role config|guard whitelist|guard:|adoption|adopted|plan change|broadcaster|ownership|recovery|cancel|timelock|BeforeReleaseTime|RestrictedOwner|RestrictedRecovery|NoPermission/i;
 /** A countdown that shows its seconds, so a live one visibly ticks. */
 function hms(sec: number) {
   const t = Math.max(0, Math.floor(sec)), p = (n: number) => String(n).padStart(2, "0");
@@ -60,6 +62,12 @@ function RoleCard({ d, r, names }: { d: PlanData; r: Role; names: Record<string,
     </article>
   );
 }
+
+const OP_NAMES: Record<string, string> = {
+  BROADCASTER_UPDATE: "Plan change",
+  WETH_WITHDRAW: "Owner withdraw: unwrap the account's WETH proceeds",
+  NATIVE_TRANSFER: "Owner withdraw: send the account's ETH",
+};
 
 /** The Bloxchain account behind the plan, as the account itself reports it: roles, guard whitelist, waiting operations. */
 export default function Governed({ d, g, now }: { d: PlanData; g: Governance; now: number }) {
@@ -115,7 +123,7 @@ export default function Governed({ d, g, now }: { d: PlanData; g: Governance; no
                   <div className="count brass">{left > 0 ? hms(left) : "released"}</div>
                   <div className="bar" aria-hidden="true"><i style={{ width: `${k * 100}%` }} /></div>
                   <p>
-                    <b>{p.operation === "BROADCASTER_UPDATE" ? "Plan change" : p.operation}</b> #{p.txId}
+                    <b>{OP_NAMES[p.operation] ?? p.operation}</b> #{p.txId}
                     {p.newBroadcaster && <> to <Addr d={d} id={p.newBroadcaster} /></>}
                   </p>
                   <p className="muted small">
@@ -145,7 +153,7 @@ export default function Governed({ d, g, now }: { d: PlanData; g: Governance; no
               );
             })}
           </ol>
-          <p className="muted small">Sent by the team on Base Sepolia, in order, from deployments/base-sepolia.links.md; refused ones reverted on-chain with the error shown.</p>
+          <p className="muted small">Sent by the team on Base Sepolia, in order, from deployments/{d.run ?? "base-sepolia"}.links.md; refused ones reverted on-chain with the error shown.</p>
         </article>
       )}
 

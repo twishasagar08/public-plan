@@ -4,8 +4,8 @@ import Governed from "../components/Governed";
 import { Unlock } from "../components/motion";
 import RunSwitch, { source } from "../components/RunSwitch";
 import { duration, eth, price, short, tokens, when } from "../lib/format";
-import { explorer, type Change, type PlanData, type Sale } from "../lib/planData";
-import { useClock, usePlan } from "../lib/usePlan";
+import { explorer, finished, limitWords, slots, type Change, type PlanData, type Proposed, type Sale } from "../lib/planData";
+import { useClock, useLoadFailed, usePlan } from "../lib/usePlan";
 import "./plan.css";
 
 function Link({ d, kind, id, children }: { d: PlanData; kind: "tx" | "address"; id: string; children?: React.ReactNode }) {
@@ -23,7 +23,7 @@ const salePrice = (s: Sale) => (s.proceeds && sold(s) > 0n ? (BigInt(s.proceeds)
 
 /* The time lock: each tranche is a bolt segment round the dial, lit pink when sold; the brass hand is the plan's clock. */
 function Dial({ d, now, pick, onPick }: { d: PlanData; now: number; pick: number; onPick: (i: number) => void }) {
-  const n = d.tranches, R = 150, gap = n > 12 ? 1.5 : 4;
+  const n = slots(d), R = 150, gap = n > 12 ? 1.5 : 4;
   const span = d.interval * n, t = Math.min(1, Math.max(0, (now - d.start) / span));
   const pt = (deg: number, r: number) => [200 + Math.sin((deg * Math.PI) / 180) * r, 200 - Math.cos((deg * Math.PI) / 180) * r];
   const arc = (a0: number, a1: number, r: number) => {
@@ -59,7 +59,7 @@ function Dial({ d, now, pick, onPick }: { d: PlanData; now: number; pick: number
       })}
       <line x1={pt(t * 360, 92)[0]} y1={pt(t * 360, 92)[1]} x2={pt(t * 360, 150)[0]} y2={pt(t * 360, 150)[1]} stroke="#f5c26b" strokeWidth="3" strokeLinecap="round" className="hand" />
       <text x="200" y="212" textAnchor="middle" className="big">{d.sold}<tspan className="of"> / {n}</tspan></text>
-      <text x="200" y="240" textAnchor="middle" className="cap">{d.sold >= n ? "plan finished" : due > 0 ? `next in ${duration(due)}` : "next tranche due"}</text>
+      <text x="200" y="240" textAnchor="middle" className="cap">{finished(d) ? "plan finished" : due > 0 ? `next in ${duration(due)}` : "next tranche due"}</text>
     </svg>
   );
 }
@@ -133,6 +133,7 @@ function ChangeRow({ d, c, now }: { d: PlanData; c: Change; now: number }) {
       <span className="label">{c.status === "pending" ? `proposed change #${c.txId}, cooling off` : c.status}</span>
       {ticking && <div className="countdown brass" aria-label={`Can take effect in ${duration(left)}`}>{hms(left)}</div>}
       <h3>Swap this plan for <Link d={d} kind="address" id={c.to} /></h3>
+      {c.status === "pending" && <ProposedPlan d={d} p={c.proposed} now={now} />}
       <p className="muted">
         {c.status === "pending"
           ? left > 0
@@ -147,6 +148,57 @@ function ChangeRow({ d, c, now }: { d: PlanData; c: Change; now: number }) {
   );
 }
 
+/** The proposed plan next to this one, as the chain reports both, with what a holder should worry about flagged. */
+function ProposedPlan({ d, p, now }: { d: PlanData; p?: Proposed; now: number }) {
+  if (!p) return <p className="muted small proposed-none">The proposed address has not been read{d.source === "live" ? " yet" : " in this saved read"}.</p>;
+  const t = p.terms;
+  const flags: { tone: "bad" | "ok" | "info"; text: string }[] = [];
+  if (p.code === "eoa") flags.push({ tone: "bad", text: `${p.delegated ? "This address is a wallet with an EIP-7702 delegation" : "No code at this address: it is a wallet"}, not a plan. If approved, whoever holds its key becomes the account's only broadcaster.` });
+  else if (!t) flags.push({ tone: "bad", text: "It has code, but it does not answer as a Public Plan: its terms could not be read." });
+  if (p.sourcify === "exact_match" || p.sourcify === "match")
+    flags.push({ tone: p.name && p.name !== "PublicPlan" ? "bad" : "ok", text: `Source verified on Sourcify (${p.sourcify === "exact_match" ? "exact match" : "partial match"})${p.name ? `, contract ${p.name}` : ""}.` });
+  else if (p.sourcify === "none" && p.code === "contract") flags.push({ tone: "bad", text: "Its code is not verified on Sourcify, so no one can read what it would do." });
+  else if (p.sourcify === "unchecked") flags.push({ tone: "info", text: "Sourcify could not be reached, so its source was not checked." });
+  if (t && t.account.toLowerCase() !== d.account.toLowerCase()) flags.push({ tone: "bad", text: "It is set up for a different account than this one." });
+  if (t && t.token.toLowerCase() !== d.token.toLowerCase()) flags.push({ tone: "bad", text: "It sells a different token than this plan." });
+  if (t && t.agent.toLowerCase() !== d.agent.toLowerCase()) flags.push({ tone: "info", text: "It names a different agent key." });
+  if (t && BigInt(t.minPriceWad) < BigInt(d.minPriceWad)) flags.push({ tone: "bad", text: "Its limit price is lower than this plan's." });
+  if (t && t.sold < t.tranches && t.sold < d.sold)
+    flags.push({ tone: "bad", text: `A fresh plan restarts the tranche count. This plan has sold ${d.sold} of ${d.tranches}; the proposed one has sold ${t.sold} of ${t.tranches}, so if approved its tranche ${t.sold + 1} can sell ${t.start <= now ? "at once (its start has passed)" : `from ${when(t.start)}`}, then one every ${duration(t.interval)}, up to ${tokens(t.trancheMax)} ${d.symbol} each, from the ${tokens(d.balances.token)} ${d.symbol} the account still holds.` });
+  const A = (a: string) => <Link d={d} kind="address" id={a} />;
+  const rows: [string, React.ReactNode, React.ReactNode, boolean][] = t ? [
+    ["Account", A(d.account), A(t.account), t.account.toLowerCase() === d.account.toLowerCase()],
+    ["Token", A(d.token), A(t.token), t.token.toLowerCase() === d.token.toLowerCase()],
+    ["Agent key", A(d.agent), A(t.agent), t.agent.toLowerCase() === d.agent.toLowerCase()],
+    ["Limit price", price(d.minPriceWad), price(t.minPriceWad), t.minPriceWad === d.minPriceWad],
+    ["Tranche, at most", tokens(d.trancheMax), tokens(t.trancheMax), t.trancheMax === d.trancheMax],
+    ["Tranches", d.tranches, t.tranches, t.tranches === d.tranches],
+    ["One every", duration(d.interval), duration(t.interval), t.interval === d.interval],
+    ["Start", when(d.start), when(t.start), t.start === d.start],
+    ["Sold", `${d.sold} of ${d.tranches}`, `${t.sold} of ${t.tranches}`, t.sold === d.sold],
+  ] : [];
+  return (
+    <div className="proposed">
+      <ul className="flags">
+        {flags.map((f) => <li key={f.text} className={f.tone}>{f.text}</li>)}
+      </ul>
+      {t && (
+        <div className="cmp-wrap">
+          <table className="cmp">
+            <thead><tr><th /><th>This plan</th><th>Proposed</th></tr></thead>
+            <tbody>
+              {rows.map(([k, a, b, same]) => (
+                <tr key={k} className={same ? "" : "diff"}><th scope="row">{k}</th><td>{a}</td><td>{b}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="muted small">Read from the chain{d.source === "live" ? " just now" : " at the saved read"}: the code at the address ({p.code === "eoa" ? (p.delegated ? "a 7702 delegation only" : "none") : `${p.codeBytes.toLocaleString("en-US")} bytes`}), its terms, and its Sourcify record. Changed terms are marked.</p>
+    </div>
+  );
+}
+
 /** Says so when every settled auction had a single bidder and cleared at its floor, and names the bidder if it is one of ours. */
 function thinBook(d: PlanData) {
   const settled = d.sales.filter((s) => s.kind === "auction" && s.auction && s.unsold !== null);
@@ -155,7 +207,7 @@ function thinBook(d: PlanData) {
   if (!bidders.every((b) => b.length === 1) || !settled.every((s) => BigInt(s.unsold!) > 0n)) return "";
   const names = [...new Set(bidders.flat().map((o) => d.personas?.[o]))];
   const ours = names.length === 1 && names[0] ? `, our own test agent ${names[0]}` : "";
-  const capped = d.source === "recorded" ? " The floor sits just under the maximum that bidder posted, where code caps it; competing bids did not set it." : "";
+  const capped = d.source === "recorded" && !d.testnet ? " The floor sits just under the maximum that bidder posted, where code caps it; competing bids did not set it." : "";
   return `Each auction here had a single bidder${ours}, so it cleared at the floor and returned the rest of the tranche to the account.${capped}`;
 }
 
@@ -163,7 +215,8 @@ export default function Plan() {
   const d = usePlan();
   const now = useClock(d);
   const [pick, setPick] = useState<number | null>(null);
-  if (!d) return <section className="page wrap"><RunSwitch d={null} /><p className="label loading">Reading the plan from the chain…</p></section>;
+  const failed = useLoadFailed();
+  if (!d) return <section className="page wrap"><RunSwitch d={null} /><p className="label loading">{failed ? "No RPC answered, and there is no saved read of this plan yet. Trying again every 15 seconds…" : "Reading the plan from the chain…"}</p></section>;
 
   const picked = d.sales.find((s) => s.index === (pick ?? d.sales.at(-1)?.index));
   const due = d.nextAt - now;
@@ -178,7 +231,7 @@ export default function Plan() {
             <Unlock text="A founder's sale, readable by anyone" />
             <p className="lede muted">
               {short(d.owner)} put {d.symbol} in a Bloxchain account and gave it one plan: {d.tranches} tranches, one every{" "}
-              {duration(d.interval)}, never below the limit of {price(d.minPriceWad)} {d.symbol}, to the wei, after CCA rounding. An agent picks how each tranche sells. The account refuses anything else.
+              {duration(d.interval)}, at a limit price of {price(d.minPriceWad)} {d.symbol}: {limitWords(d)}. An agent picks how each tranche sells. The account refuses anything else.
             </p>
           </div>
           <div className="stats">
@@ -186,7 +239,7 @@ export default function Plan() {
             <div><span className="label">ETH raised</span><b className="mint">{eth(raised(d), 4)}</b></div>
             <div><span className="label">WETH in the account</span><b className="mint">{eth(d.balances.weth, 4)}</b><span className="label held-eth">+ {eth(d.balances.eth, 4)} ETH held</span></div>
             <div><span className="label">{d.symbol} still held</span><b>{tokens(d.balances.token)}</b></div>
-            <div><span className="label">Next tranche</span><b className="brass">{d.sold >= d.tranches ? "done" : due > 0 ? duration(due) : "due now"}</b></div>
+            <div><span className="label">Next tranche</span><b className="brass">{finished(d) ? "done" : due > 0 ? duration(due) : "due now"}</b></div>
             <div><span className="label">Plan change in</span><b className="brass">{pending ? (pending.releaseAt - now > 0 ? duration(pending.releaseAt - now) : "now") : "none filed"}</b></div>
           </div>
         </div>
@@ -203,6 +256,7 @@ export default function Plan() {
           <dl>
             <div><dt className="label">Token</dt><dd>{d.symbol} <Link d={d} kind="address" id={d.token} /></dd></div>
             <div><dt className="label">Tranche size, at most</dt><dd>{tokens(d.trancheMax)} {d.symbol}</dd></div>
+            {d.remaining !== undefined && <div><dt className="label">Left to sell under the plan</dt><dd>{tokens(d.remaining)} {d.symbol}</dd></div>}
             <div><dt className="label">One tranche every</dt><dd>{duration(d.interval)}</dd></div>
             <div><dt className="label">Limit price</dt><dd>{price(d.minPriceWad)} {d.symbol}</dd></div>
             <div><dt className="label">Changes wait</dt><dd>{duration(d.coolingOffSec)}, in public</dd></div>

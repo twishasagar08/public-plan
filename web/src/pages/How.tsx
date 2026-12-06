@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Unlock, reduced } from "../components/motion";
 import { short, when } from "../lib/format";
-import { baseClient, explorer, type PlanData } from "../lib/planData";
-import { attempt, sentRefusal, type Answer, type Attempt } from "../lib/simulate";
-import { usePlan } from "../lib/usePlan";
+import { baseClient, explorer, limitWords, slots, type PlanData } from "../lib/planData";
+import { attemptWithRetry, sentRefusal, type Answer, type Attempt } from "../lib/simulate";
+import { useLoadFailed, usePlan } from "../lib/usePlan";
 import RunSwitch from "../components/RunSwitch";
 import "./how.css";
 
@@ -31,20 +31,26 @@ function moveFor(m: Move, d: PlanData): Move {
   if (m.allowed && d.sales.at(-1)?.kind === "auction") return { ...m, test: "test_agentSellsTrancheByAuction" };
   if (m.id === "changeNow") {
     const c = d.changes.filter((x) => x.status === "pending" && !x.adoption).sort((a, b) => a.releaseAt - b.releaseAt)[0];
-    const now = d.testnet ? Date.now() / 1000 : d.now; // a public chain runs on the wall clock; a fork run on its own
+    // a live public chain runs on the wall clock; a recorded plan and a fork run on their own clock
+    const now = d.testnet && d.source !== "recorded" ? Date.now() / 1000 : d.now;
     if (c && now < c.releaseAt) return { ...m, what: `Approves plan change #${c.txId} before its timelock ends, ${when(c.releaseAt)}` };
     if (c) return { ...m, what: `Approves plan change #${c.txId} now its timelock has ended (${when(c.releaseAt)})` };
   }
   return m;
 }
 
-function explain(m: Move, a: Answer | undefined, d: PlanData) {
+type Verdict = Answer & { note: string };
+function explain(m: Move, a: Answer | undefined, d: PlanData): Verdict {
   if (m.allowed) {
     const last = d.sales.at(-1);
-    return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: `Allowed: this is the plan. Every such sale is on the Plan page with its reason${last?.kind === "auction" ? "; an auction clears at or above its floor, which is never below the limit, to the wei, after CCA rounding" : ""}.` };
+    return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: `Allowed: this is the plan. Every such sale is on the Plan page with its reason${last?.kind === "auction" ? `; an auction clears at or above its floor, and the floor is ${limitWords(d)}` : ""}.` };
   }
   if (m.id === null) return { refused: true, says: 'Too little received', note: "The plan asks Uniswap's router for at least the limit price for the whole tranche, so the router itself refuses; the plan then checks the WETH that reached the account. A real swap is needed to show this one, so it is proved by a fork test instead." };
-  if (!a) return { refused: true, says: "asking the chain…", note: "" };
+  if (!a) return d.rpc ? { refused: false, unreached: true, says: "asking the chain…", note: "" } : { refused: false, unreached: true, says: "no answer was saved for this move", note: "The saved read has no answer for this move, so there is nothing to show; it is not a refusal." };
+  if (a.unreached)
+    return { ...a, note: a.says.endsWith("retrying")
+      ? "No answer came back (a rate limit or a network error), so this is not a refusal. Asking once more, on the fallback RPC."
+      : "Neither RPC answered, so the chain gave no verdict: this is not a refusal, and not a pass. Tap the move again to ask once more." };
   const b = a.says.match(/^BeforeReleaseTime\((\d+), (\d+)\)/);
   if (b) return { ...a, note: `The change can be approved from ${when(Number(b[1]))}, and it is now ${when(Number(b[2]))}.` };
   if (m.id === "early" && a.ahead && a.says.includes("too early"))
@@ -55,19 +61,19 @@ function explain(m: Move, a: Answer | undefined, d: PlanData) {
   if (m.id === "changeNow" && !a.refused) return { ...a, note: "The cooling-off has run out, so the owner may now approve the change. That is the design: holders had the whole cooling-off to read the new plan first." };
   return { ...a, note: a.says.startsWith("NoPermission") ? "The founder holds no permission to move the token; only the plan does." : "The plan contract's own check, word for word." };
 }
-const PARTS = [
+const PARTS = (d: PlanData | null) => [
   { name: "Bloxchain account", role: "the vault", body: "A BasicAccount holds the tokens. Its owner, broadcaster and recovery roles are separate, and a role change waits out a timelock that everyone can read." },
   { name: "Public Plan contract", role: "the sundial", body: "Holds the plan's terms and is the account's only broadcaster. It relays one kind of request: a tranche transfer, signed by the agent, when the plan says so." },
   { name: "Selling agent", role: "the hand on the hour", body: "Runs a public book before each tranche: reads buyer agents' offers, checks every wallet on-chain, asks questions in public, then picks the venue and the auction floor, which code caps at what a verified buyer posted. It can sign tranche transfers and nothing else, and its reason goes on-chain." },
-  { name: "Uniswap", role: "the fountain", body: "Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, never below the limit, to the wei, after CCA rounding, settled back into the account." },
+  { name: "Uniswap", role: "the fountain", body: `Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, settled back into the account: ${limitWords(d)}.` },
 ];
 
-const STEPS = [
+const STEPS = (d: PlanData | null) => [
   ["The hour arrives", "The plan's next tranche time passes. Before that, every transfer the agent signs is refused."],
   ["The agent runs the book", "Buyer agents post offers on-chain. The agent quotes Uniswap, checks each bidder's wallet (funds held, transaction count, WETH or tokens sent by the founder), questions them in public, and sets the floor from what it could verify."],
   ["It signs one transfer", "A Bloxchain meta-transaction for exactly one tranche, from the account to the plan contract. The agent role can sign nothing else."],
   ["The plan checks and relays it", "Right signer, right token, right recipient, right size, right time. Then it asks the account to execute, as its broadcaster."],
-  ["Uniswap sells it", "A swap with a minimum output at the limit price, or an auction that cannot clear below it: never below the limit, to the wei, after CCA rounding. Leftovers and proceeds go straight back to the account."],
+  ["Uniswap sells it", `A swap with a minimum output at the limit price, or an auction that cannot clear below it: ${limitWords(d)}. Leftovers and proceeds go straight back to the account.`],
   ["The reason stays public", "The sale event carries the agent's own words. This site reads them back from the chain, together with the next tranche time; for the recorded run, from a snapshot of the fork."],
 ];
 
@@ -82,7 +88,9 @@ function Breaker({ d }: { d: PlanData }) {
     if (!m.id) return;
     if (!live) { setAnswers((x) => ({ ...x, [m.id!]: d.attempts?.[m.id!] as Answer })); return; }
     let on = true;
-    attempt(baseClient(d.rpcs ?? d.rpc, d.chainId), d, m.id).then((a) => on && setAnswers((x) => ({ ...x, [m.id!]: a })));
+    setAnswers((x) => { const n = { ...x }; delete n[m.id!]; return n; }); // "asking the chain…" while this tap is answered
+    const show = (a: Answer) => on && setAnswers((x) => ({ ...x, [m.id!]: a }));
+    attemptWithRetry(d, m.id, (rpc) => baseClient(rpc, d.chainId, 1), show).then(show);
     return () => { on = false; };
   }, [i, run, live, d, m.id]);
   // bring the answer into view after each tap: on a phone the stage sits above the moves
@@ -112,7 +120,7 @@ function Breaker({ d }: { d: PlanData }) {
           </defs>
           <circle cx="310" cy="120" r="66" fill="none" stroke="rgba(245,194,107,.45)" strokeWidth="1" strokeDasharray="1 4" />
           <circle cx="310" cy="120" r="58" fill="url(#ct-face)" stroke="url(#ct-steel)" strokeWidth="4" />
-          {Array.from({ length: 8 }, (_, i) => <circle key={i} cx={310 + Math.sin((i * Math.PI) / 4) * 46} cy={120 - Math.cos((i * Math.PI) / 4) * 46} r="3.2" fill={i < 3 ? "#ff3fa4" : "#3b4252"} />)}
+          {Array.from({ length: slots(d) }, (_, i) => <circle key={i} cx={310 + Math.sin((i * 2 * Math.PI) / slots(d)) * 46} cy={120 - Math.cos((i * 2 * Math.PI) / slots(d)) * 46} r="3.2" fill={i < d.sold ? "#ff3fa4" : "#3b4252"} />)}
           {[0, 120, 240].map((a) => <rect key={a} x="308.6" y="94" width="2.8" height="26" rx="1.4" fill="url(#ct-steel)" transform={`rotate(${a} 310 120)`} />)}
           <circle cx="310" cy="120" r="6" fill="url(#ct-steel)" />
           <text x="310" y="210" textAnchor="middle" className="cap">the account</text>
@@ -120,18 +128,24 @@ function Breaker({ d }: { d: PlanData }) {
           <circle cx="61" cy="120" r="5.5" fill="none" stroke="#f5c26b" strokeWidth="2" />
           <path d="M66.5 120 H78 M74 120 v4 M78 120 v4" stroke="#f5c26b" strokeWidth="2" strokeLinecap="round" />
           <text x="66" y="160" textAnchor="middle" className="cap">{m.who.toLowerCase()}</text>
-          <g key={run} className={`stone ${v.refused ? "bounce" : "pass"}`}>
-            <rect x="-14" y="-14" width="28" height="28" transform="rotate(45)" />
-          </g>
-          {!v.refused && <circle key={`f${run}`} cx="400" cy="120" r="10" className="splash" />}
+          {!v.unreached && (
+            <g key={run} className={`stone ${v.refused ? "bounce" : "pass"}`}>
+              <rect x="-14" y="-14" width="28" height="28" transform="rotate(45)" />
+            </g>
+          )}
+          {!v.refused && !v.unreached && <circle key={`f${run}`} cx="400" cy="120" r="10" className="splash" />}
           {v.refused && <circle key={`b${run}`} cx="310" cy="120" r="60" className="flash" />}
         </svg>
-        <div className={`verdict ${v.refused ? "no" : "ok"}`} key={`v${run}-${v.says}`}>
+        <div className={`verdict ${v.unreached ? "none" : v.refused ? "no" : "ok"}`} key={`v${run}-${v.says}`}>
           <span className="label">
-            {v.refused ? "refused" : "allowed"} ·{" "}
+            {v.unreached ? (v.says === "asking the chain…" ? "asking" : "no answer") : v.refused ? "refused" : "allowed"} ·{" "}
             {m.id
               ? live
-                ? `answered just now by ${d.fork ? "a Base mainnet fork" : d.testnet ? "Base Sepolia testnet" : "Base"}${ahead ? ", as if the due tranche had just sold" : ""}`
+                ? v.unreached
+                  ? `asked just now of ${d.fork ? "a Base mainnet fork" : d.testnet ? "Base Sepolia testnet" : "Base"}`
+                  : `answered just now by ${d.fork ? "a Base mainnet fork" : d.testnet ? "Base Sepolia testnet" : "Base"}${ahead ? ", as if the due tranche had just sold" : ""}`
+                : d.source === "recorded" && d.testnet
+                  ? `answer Base Sepolia gave when this plan was recorded, ${d.readAt ? when(d.readAt) : "time unknown"}`
                 : d.source === "snapshot"
                   ? `answer Base Sepolia gave at the saved read, ${d.readAt ? when(d.readAt) : "time unknown"}${d.loading ? "; asking it again now" : ""}`
                   : `answer the deployed contracts gave on ${d.label.replace(/^recorded from a /i, "a ")}`
@@ -141,7 +155,7 @@ function Breaker({ d }: { d: PlanData }) {
           <p className="muted">{v.note}</p>
           {sent && (
             <p className="sent">
-              <span className="label">{v.refused ? "also sent as a real transaction and refused on Base Sepolia" : "sent earlier as a real transaction, before it was allowed, and refused on Base Sepolia"}{sent.block ? ` · block ${sent.block.toLocaleString("en-US")}` : ""}</span>
+              <span className="label">{v.refused || v.unreached ? "also sent as a real transaction and refused on Base Sepolia" : "sent earlier as a real transaction, before it was allowed, and refused on Base Sepolia"}{sent.block ? ` · block ${sent.block.toLocaleString("en-US")}` : ""}</span>
               {sent.says && <code>{sent.says}</code>}
               <span className="muted small">{sent.label.replace(/\s*\((?:NoPermission|BeforeReleaseTime)\)$/, "")}{" · "}
                 <a className="addr" href={`${x}/tx/${sent.tx}`} target="_blank" rel="noreferrer">{short(sent.tx)}</a>
@@ -156,6 +170,7 @@ function Breaker({ d }: { d: PlanData }) {
 
 export default function How() {
   const d = usePlan();
+  const failed = useLoadFailed();
   const steps = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const ctx = gsap.context(() => {
@@ -175,11 +190,11 @@ export default function How() {
           tranche at a time, to Uniswap, on schedule. Try to break it.
         </p>
         <div className="how-run"><RunSwitch d={d} /></div>
-        {d ? <Breaker d={d} /> : <p className="label">Reading the plan from the chain…</p>}
+        {d ? <Breaker d={d} /> : <p className="label">{failed ? "No RPC answered, and there is no saved read of this plan yet. Trying again every 15 seconds…" : "Reading the plan from the chain…"}</p>}
 
         <h2 className="sub reveal">The parts</h2>
         <div className="parts">
-          {PARTS.map((p) => (
+          {PARTS(d).map((p) => (
             <div key={p.name} className="part panel reveal">
               <span className="label">{p.role}</span>
               <h3>{p.name}</h3>
@@ -191,7 +206,7 @@ export default function How() {
         <h2 className="sub reveal">A sale, from the hour to the receipt</h2>
         <ol className="steps" ref={steps}>
           <div className="rule" aria-hidden="true"><i /></div>
-          {STEPS.map(([h, p]) => (
+          {STEPS(d).map(([h, p]) => (
             <li key={h}>
               <h3>{h}</h3>
               <p className="muted">{p}</p>

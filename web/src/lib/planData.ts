@@ -15,6 +15,7 @@ export const planAbi = parseAbi([
   "function minPriceWad() view returns (uint256)",
   "function sold() view returns (uint16)",
   "function nextAt() view returns (uint64)",
+  "function remaining() view returns (uint256)", // the contract after the first plan: tokens the plan may still sell
   "event TrancheSwapped(uint16 indexed index, uint256 amount, uint256 proceeds, address router, string reason)",
   "event TrancheAuctioned(uint16 indexed index, uint256 amount, address auction, uint256 floorPriceQ96, uint64 endBlock, string reason)",
   "event AuctionSettled(address indexed auction, uint256 proceeds, uint256 unsold)",
@@ -71,9 +72,10 @@ export type Change = {
   adoption: boolean; // the setup key handing the account to the first plan
   tx: Hex;
   releaseFromAccount?: boolean; // releaseAt is the account's own record (getTransaction), not request time + timelock
+  proposed?: Proposed; // pending changes: what the proposed broadcaster is, read from the chain
 };
 
-/** A labelled transaction from deployments/base-sepolia.links.md; "refused" ones were sent expecting the chain to refuse them. */
+/** A labelled transaction from deployments/<run>.links.md; "refused" ones were sent expecting the chain to refuse them. */
 export type TxLink = { label: string; hash: Hex; kind: "allowed" | "refused" | "step" };
 
 /** A transaction the deployment script sent on a public chain and expected to fail; its outcome is read back from the chain. */
@@ -105,6 +107,7 @@ export type PlanData = {
   trancheMax: string;
   minPriceWad: string;
   nextAt: number;
+  remaining?: string; // tokens the plan may still sell (contract after the first plan); a part-sold tranche gives back its rest
   coolingOffSec: number;
   balances: { token: string; eth: string; weth: string };
   sales: Sale[];
@@ -113,6 +116,7 @@ export type PlanData = {
   bids: Bid[];
   now: number;
   block: number;
+  logsTo?: number; // the last block whose event logs this read holds (the log endpoint may lag `block` slightly)
   explorer?: string; // block explorer for this chain (sepolia.basescan.org), set only for a public chain
   testnet?: boolean;
   readAt?: number; // unix time a snapshot was saved
@@ -121,24 +125,29 @@ export type PlanData = {
   rpc?: string; // set when read live, so pages can ask the chain more questions
   rpcs?: string[]; // every RPC the live read may use, in order (viem fallback), the first being rpc
   loading?: boolean; // a saved read shown while the live read is still under way
-  links?: TxLink[]; // deployments/base-sepolia.links.md: every transaction the team sent on the public chain, labelled
+  links?: TxLink[]; // deployments/<run>.links.md: every transaction the team sent on the public chain, labelled
   attempts?: Record<string, { refused: boolean; says: string; ahead?: { tranche: number; nextAt: number } }>; // recorded answers to off-plan moves
   personas?: Record<string, string>; // lower-case address -> name of one of our own demo buyer agents
   snapshot?: string; // path of the recorded run's JSON, when the site shows one
   books?: string; // file prefix of the desk transcripts under /data/books, when this run has them
   governance?: Governance; // the Bloxchain account's roles, guard whitelist and pending operations, read with @bloxchain/sdk
+  run?: string; // the deployment record's name (deployments/<run>.json), for a public-chain plan
+  rounding?: "up" | "1wei"; // how the plan's contract turns an auction into proceeds: rounded up, or up to 1 wei under the limit
+  bookFiles?: string[]; // the desk transcripts that exist under /data/books, so pages fetch only those
 };
 
 export const chainOf = (chainId = 8453) => (chainId === baseSepolia.id ? baseSepolia : base);
 
 /** A client for one RPC, or for several in order: when one fails or rate-limits a request, the next one answers it
  *  (viem's fallback transport; a contract revert is an answer, so it is never retried elsewhere). */
-export function baseClient(rpc: string | string[] = "https://mainnet.base.org", chainId = 8453): PublicClient {
+export function baseClient(rpc: string | string[] = "https://mainnet.base.org", chainId = 8453, retryCount = 4): PublicClient {
   // JSON-RPC batches: a page load makes dozens of reads, and public RPCs rate-limit by request
-  const one = (u: string) => http(u, { batch: { batchSize: 20, wait: 20 }, retryCount: 4 });
+  const one = (u: string) => http(u, { batch: { batchSize: 20, wait: 20 }, retryCount });
   const rpcs = typeof rpc === "string" ? [rpc] : rpc;
-  const transport = rpcs.length > 1 ? fallback(rpcs.map(one), { retryCount: 3 }) : one(rpcs[0]);
-  return createPublicClient({ chain: chainOf(chainId), transport }) as PublicClient;
+  const transport = rpcs.length > 1 ? fallback(rpcs.map(one), { retryCount: Math.min(3, retryCount) }) : one(rpcs[0]);
+  // multicall: contract reads made in the same tick go out as one Multicall3 eth_call. A read made as a given account
+  // (the Bloxchain account's owner-gated views, the off-plan attempts) carries a `from`, so viem never folds it in.
+  return createPublicClient({ chain: chainOf(chainId), transport, batch: { multicall: true } }) as PublicClient;
 }
 
 /** Where event logs are read, when not from the main client: public RPCs cap eth_getLogs ranges very differently
@@ -157,13 +166,16 @@ async function logsFrom<T>(fromBlock: bigint, toBlock: bigint, get: (from: bigin
   return out.flat();
 }
 
-export async function readPlanData(client: PublicClient, plan: Address, deployBlock: number, label = "live on Base", logSource?: LogSource): Promise<PlanData> {
+/** Reads the plan. With `since` (an earlier read of the same plan, e.g. the saved snapshot), event logs are scanned only
+ *  after its block and merged into it: logs are permanent, so only the new ones need reading. */
+export async function readPlanData(client: PublicClient, plan: Address, deployBlock: number, label = "live on Base", logSource?: LogSource, since?: PlanData): Promise<PlanData> {
   const logClient = logSource?.client ?? client, step = logSource?.step ?? 9_000n;
   const r = <T>(functionName: string) => client.readContract({ address: plan, abi: planAbi, functionName } as never) as Promise<T>;
   const [account, token, agent, start, interval, tranches, trancheMax, minPriceWad, sold, nextAt, head] = await Promise.all([
     r<Address>("account"), r<Address>("token"), r<Address>("agent"), r<bigint>("start"), r<number>("interval"), r<number>("tranches"),
     r<bigint>("trancheMax"), r<bigint>("minPriceWad"), r<number>("sold"), r<bigint>("nextAt"), client.getBlock(),
   ]);
+  const remaining = await r<bigint>("remaining").catch(() => null); // the first plan's contract has no such counter
   const acct = <T>(functionName: string) => client.readContract({ address: account, abi: accountAbi, functionName } as never) as Promise<T>;
   const [owner, broadcasters, coolingOff, symbol, tokenBal, ethBal, wethBal] = await Promise.all([
     acct<Address>("owner"), acct<Address[]>("getBroadcasters"), acct<bigint>("getTimeLockPeriodSec"),
@@ -173,16 +185,29 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
     client.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
   ]);
 
-  const from = BigInt(deployBlock);
-  const planLogs = await logsFrom(from, head.number, (a, b) => logClient.getContractEvents({ address: plan, abi: planAbi, fromBlock: a, toBlock: b }), step);
-  const times = new Map<bigint, number>();
-  const timeOf = async (bn: bigint) => {
-    if (!times.has(bn)) times.set(bn, Number((await client.getBlock({ blockNumber: bn })).timestamp));
-    return times.get(bn)!;
-  };
+  // logs come from another endpoint, which may lag the state RPC by a few blocks: scan only to its own head, and
+  // remember that block, so the next read starts there and no window is skipped
+  const to = logSource ? await logClient.getBlockNumber().then((b) => (b < head.number ? b : head.number)).catch(() => head.number) : head.number;
+  // an earlier read is used only when it is of this very plan and its logs end at or before this scan's end
+  const sinceTo = since ? since.logsTo ?? since.block : 0;
+  const base = since && since.plan.toLowerCase() === plan.toLowerCase() && sinceTo >= deployBlock && sinceTo <= Number(to) ? since : undefined;
+  const from = base ? BigInt(sinceTo + 1) : BigInt(deployBlock);
+  const [planLogs, accountLogs] = await Promise.all([
+    logsFrom(from, to, (a, b) => logClient.getContractEvents({ address: plan, abi: planAbi, fromBlock: a, toBlock: b }), step),
+    // plan changes: the request's ComponentEvent carries (current, proposed); TransactionEvents carry the status
+    logsFrom(from, to, (a, b) => logClient.getLogs({ address: account, events: [componentEvent, txEvent], fromBlock: a, toBlock: b }), step),
+  ]);
+  const requests = accountLogs.filter((l) => l.eventName === "ComponentEvent" && l.args.functionSelector === UPDATE_BROADCASTER_REQUEST);
+  const statuses = accountLogs.filter((l) => l.eventName === "TransactionEvent");
 
-  const sales: Sale[] = [];
-  const posts: BookPost[] = [];
+  // block times, every block at once (one JSON-RPC batch) rather than one request per event
+  const times = new Map<bigint, number>();
+  const blocks = new Set<bigint>([...(planLogs as unknown as { blockNumber: bigint }[]).map((l) => l.blockNumber), ...requests.map((l) => l.blockNumber), ...statuses.map((l) => l.blockNumber)]);
+  await Promise.all([...blocks].map(async (bn) => times.set(bn, Number((await client.getBlock({ blockNumber: bn })).timestamp))));
+  const timeOf = (bn: bigint) => times.get(bn)!;
+
+  const sales: Sale[] = base ? base.sales.map((x) => ({ ...x })) : [];
+  const posts: BookPost[] = base ? [...base.posts] : [];
   for (const l of planLogs as unknown as { eventName: string; args: Record<string, unknown>; transactionHash: Hex; blockNumber: bigint }[]) {
     const a = l.args;
     if (l.eventName === "TrancheSwapped" || l.eventName === "TrancheAuctioned") {
@@ -199,49 +224,55 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
         reason: String(a.reason),
         tx: l.transactionHash,
         settleTx: null,
-        time: await timeOf(l.blockNumber),
+        time: timeOf(l.blockNumber),
         block: Number(l.blockNumber),
       });
     } else if (l.eventName === "Posted") {
-      posts.push({ tranche: Number(a.tranche), from: a.from as Address, amount: String(a.amount), priceWad: String(a.priceWad), text: String(a.text), time: await timeOf(l.blockNumber), tx: l.transactionHash });
+      posts.push({ tranche: Number(a.tranche), from: a.from as Address, amount: String(a.amount), priceWad: String(a.priceWad), text: String(a.text), time: timeOf(l.blockNumber), tx: l.transactionHash });
     } else if (l.eventName === "AuctionSettled") {
+      // the auction may be one the earlier read already had, still running then
       const s = sales.find((x) => x.auction?.toLowerCase() === (a.auction as string).toLowerCase());
       if (s) Object.assign(s, { proceeds: String(a.proceeds), unsold: String(a.unsold), settleTx: l.transactionHash });
     }
   }
 
-  const bids: Bid[] = [];
-  for (const sale of sales.filter((x) => x.auction)) {
-    // bids can only follow the auction's own creation
-    const logs = await logsFrom(BigInt(sale.block ?? deployBlock), head.number, (a, b) => logClient.getLogs({ address: sale.auction!, event: bidSubmitted, fromBlock: a, toBlock: b }), step);
-    for (const l of logs) bids.push({ auction: sale.auction!, owner: l.args.owner as Address, price: String(l.args.price), amount: String(l.args.amount), tx: l.transactionHash });
-  }
+  const bids: Bid[] = base ? [...base.bids] : [];
+  // bids can only follow the auction's own creation and come before its end: an auction that ended before `from`
+  // has all its bids in the earlier read already
+  const open = sales.filter((x) => x.auction && !(base && x.endBlock !== null && BigInt(x.endBlock) < from));
+  const bidLogs = await Promise.all(open.map((sale) => {
+    const start = BigInt(sale.block ?? deployBlock) > from ? BigInt(sale.block ?? deployBlock) : from;
+    return logsFrom(start, to, (a, b) => logClient.getLogs({ address: sale.auction!, event: bidSubmitted, fromBlock: a, toBlock: b }), step);
+  }));
+  open.forEach((sale, i) => {
+    for (const l of bidLogs[i]) bids.push({ auction: sale.auction!, owner: l.args.owner as Address, price: String(l.args.price), amount: String(l.args.amount), tx: l.transactionHash });
+  });
 
-  // plan changes: the request's ComponentEvent carries (current, proposed); TransactionEvents carry the status
-  const accountLogs = await logsFrom(from, head.number, (a, b) => logClient.getLogs({ address: account, events: [componentEvent, txEvent], fromBlock: a, toBlock: b }), step);
-  const requests = accountLogs.filter((l) => l.eventName === "ComponentEvent" && l.args.functionSelector === UPDATE_BROADCASTER_REQUEST);
-  const statuses = accountLogs.filter((l) => l.eventName === "TransactionEvent");
-  const changes: Change[] = [];
+  const changes: Change[] = base ? base.changes.map((c) => ({ ...c })) : [];
   for (const req of requests) {
     const ev = statuses.filter((s) => s.transactionHash === req.transactionHash && s.args.operationType === BROADCASTER_UPDATE)[0];
     if (!ev) continue;
-    const txId = Number(ev.args.txId);
-    const last = statuses.filter((s) => Number(s.args.txId) === txId).at(-1)!;
-    const status = STATUS[Number(last.args.status)] ?? "undefined";
     const data = (req.args as { data: Hex }).data;
-    const requestedAt = await timeOf(req.blockNumber);
+    const requestedAt = timeOf(req.blockNumber);
     const fromAddr = getAddress("0x" + data.slice(26, 66));
     changes.push({
-      txId,
+      txId: Number(ev.args.txId),
       from: fromAddr,
       to: getAddress("0x" + data.slice(90, 130)),
       requestedAt,
       releaseAt: requestedAt + Number(coolingOff),
-      status,
-      resolvedAt: status === "completed" || status === "cancelled" ? await timeOf(last.blockNumber) : null,
+      status: "pending",
+      resolvedAt: null,
       adoption: changes.length === 0 && fromAddr !== plan, // the first change hands the account from the setup key to its plan
       tx: req.transactionHash,
     });
+  }
+  // each change's latest status, including changes the earlier read saw pending that have since completed or been cancelled
+  for (const c of changes) {
+    const last = statuses.filter((s) => Number(s.args.txId) === c.txId).at(-1);
+    if (!last) continue;
+    c.status = STATUS[Number(last.args.status)] ?? "undefined";
+    c.resolvedAt = c.status === "completed" || c.status === "cancelled" ? timeOf(last.blockNumber) : null;
   }
 
   return {
@@ -257,6 +288,7 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
     trancheMax: String(trancheMax),
     minPriceWad: String(minPriceWad),
     nextAt: Number(nextAt),
+    ...(remaining !== null ? { remaining: String(remaining) } : {}),
     coolingOffSec: Number(coolingOff),
     balances: { token: String(tokenBal), eth: String(ethBal), weth: String(wethBal) },
     sales,
@@ -265,7 +297,58 @@ export async function readPlanData(client: PublicClient, plan: Address, deployBl
     bids,
     now: Number(head.timestamp),
     block: Number(head.number),
+    logsTo: Number(to),
   };
+}
+
+/** What a proposed new plan really is, read from the chain before anyone approves it: is there code at the address,
+ *  is that code a verified PublicPlan (Sourcify), and what are its terms. */
+export type Proposed = {
+  address: Address;
+  code: "eoa" | "contract";
+  codeBytes: number;
+  delegated?: Address; // an EIP-7702 wallet's delegate code
+  terms?: { account: Address; token: Address; agent: Address; minPriceWad: string; trancheMax: string; tranches: number; interval: number; start: number; sold: number };
+  termsError?: string; // the address has code but does not answer as a plan
+  sourcify: "exact_match" | "match" | "none" | "unchecked"; // unchecked: Sourcify could not be reached
+  name?: string; // the verified contract's name
+};
+
+export async function readProposed(client: PublicClient, address: Address, chainId: number): Promise<Proposed> {
+  const verified = fetch(`https://sourcify.dev/server/v2/contract/${chainId}/${address}?fields=compilation.name`, { signal: AbortSignal.timeout(8_000) })
+    .then(async (r) => {
+      if (r.status === 404) return { sourcify: "none" as const };
+      if (!r.ok) return { sourcify: "unchecked" as const };
+      const j = (await r.json()) as { match?: string | null; compilation?: { name?: string } };
+      return { sourcify: j.match === "exact_match" ? ("exact_match" as const) : j.match ? ("match" as const) : ("none" as const), name: j.compilation?.name };
+    })
+    .catch(() => ({ sourcify: "unchecked" as const }));
+  const code = await client.getCode({ address });
+  const codeBytes = code && code !== "0x" ? (code.length - 2) / 2 : 0;
+  // no code, or only an EIP-7702 delegation (0xef0100 + an address): either way a wallet that a key controls
+  if (!codeBytes || (codeBytes === 23 && code!.toLowerCase().startsWith("0xef0100"))) return { address, code: "eoa", codeBytes, ...(codeBytes ? { delegated: getAddress("0x" + code!.slice(8)) } : {}), ...(await verified) };
+  const names = ["account", "token", "agent", "minPriceWad", "trancheMax", "tranches", "interval", "start", "sold"] as const;
+  const out: Proposed = { address, code: "contract", codeBytes, sourcify: "unchecked" };
+  try {
+    const v = await Promise.all(names.map((functionName) => client.readContract({ address, abi: planAbi, functionName } as never) as Promise<unknown>));
+    const t = Object.fromEntries(names.map((n, i) => [n, v[i]])) as Record<(typeof names)[number], unknown>;
+    out.terms = {
+      account: t.account as Address, token: t.token as Address, agent: t.agent as Address,
+      minPriceWad: String(t.minPriceWad), trancheMax: String(t.trancheMax),
+      tranches: Number(t.tranches), interval: Number(t.interval), start: Number(t.start), sold: Number(t.sold),
+    };
+  } catch (e) {
+    out.termsError = (e as Error).message.split("\n")[0];
+  }
+  return { ...out, ...(await verified) };
+}
+
+/** Reads every pending plan change's proposed broadcaster (see readProposed). A failed read leaves that change as it was. */
+export async function withProposedPlans(client: PublicClient, d: PlanData): Promise<PlanData> {
+  await Promise.all(d.changes.filter((c) => c.status === "pending" && !c.adoption).map(async (c) => {
+    c.proposed = await readProposed(client, c.to, d.chainId).catch(() => c.proposed);
+  }));
+  return d;
 }
 
 /** The block explorer for this data, or null when its transactions exist only on a fork (no explorer pages). */
@@ -280,3 +363,16 @@ export function withAccountReleaseTimes(d: PlanData): PlanData {
   }
   return d;
 }
+
+/** "Never below the limit", said exactly for the contract this plan runs: the first Base Sepolia plan (and the fork run)
+ *  swept each auction up to 1 wei under the limit through CCA rounding; the contract deployed after it rounds the floor
+ *  up and adds a one-per-million margin (contracts/src/PublicPlan.sol, sellByAuction). */
+export const limitWords = (d: { rounding?: "up" | "1wei" } | null | undefined) =>
+  d?.rounding === "up"
+    ? "never below the limit: this plan's contract rounds each auction floor up, with a one-per-million margin over the CCA's own 1-wei rounding"
+    : "never below the limit, less at most 1 wei of CCA rounding per auction";
+
+/** The plan has nothing left to sell: by its token budget where the contract keeps one, else by its tranche count. */
+export const finished = (d: Pick<PlanData, "remaining" | "sold" | "tranches">) => (d.remaining !== undefined ? BigInt(d.remaining) === 0n : d.sold >= d.tranches);
+/** Sale slots to draw: the plan's tranches, plus any extra sales a token-budget plan made from tranches that part-sold. */
+export const slots = (d: Pick<PlanData, "remaining" | "sold" | "tranches">) => Math.max(d.tranches, d.sold + (finished(d) ? 0 : 1));

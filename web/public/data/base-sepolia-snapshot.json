@@ -105,7 +105,25 @@
       "resolvedAt": null,
       "adoption": false,
       "tx": "0xf68d97ef033342d0606c8639f1f9bb660fcd872f22546b8c605a1b132f40d669",
-      "releaseFromAccount": true
+      "releaseFromAccount": true,
+      "proposed": {
+        "address": "0x5CCbbA6b6132522549E661A467e31Aa2F23Fb8EC",
+        "code": "contract",
+        "codeBytes": 8470,
+        "sourcify": "exact_match",
+        "terms": {
+          "account": "0x7F53b15F7C10fF03109B8700c214Fa39ec283a7F",
+          "token": "0xBaBaa17F0e798F6C2b005558A77909eb831493dd",
+          "agent": "0x4a9b1E16f794b581527BB8D2E4974560D3e12fD4",
+          "minPriceWad": "84660593387",
+          "trancheMax": "50000000000000000000000",
+          "tranches": 4,
+          "interval": 3600,
+          "start": 1796496589,
+          "sold": 0
+        },
+        "name": "PublicPlan"
+      }
     }
   ],
   "posts": [
@@ -340,8 +358,9 @@
       "tx": "0x597e728a0d62a66a84665d4d1daf50dbcc57a9a756d7870b083deb52c3ccc13f"
     }
   ],
-  "now": 1796512171,
-  "block": 67951512,
+  "now": 1796520236,
+  "block": 67991837,
+  "logsTo": 67991837,
   "governance": {
     "sdk": "2.0.2",
     "protocolVersion": "1.1.0",
@@ -441,8 +460,8 @@
         "newBroadcaster": "0x5CCbbA6b6132522549E661A467e31Aa2F23Fb8EC"
       }
     ],
-    "block": 67951564,
-    "now": 1796512181
+    "block": 67991857,
+    "now": 1796520240
   },
   "refused": [
     {
@@ -536,10 +555,11 @@
     },
     "changeNow": {
       "refused": true,
-      "says": "BeforeReleaseTime(1796583011, 1796512185)"
+      "says": "BeforeReleaseTime(1796583011, 1796520245)"
     }
   },
-  "readAt": 1796512185,
+  "readAt": 1796520245,
   "testnet": true,
-  "explorer": "https://sepolia.basescan.org"
+  "explorer": "https://sepolia.basescan.org",
+  "run": "base-sepolia"
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { eth, price, short, when } from "../lib/format";
-import { explorer, type PlanData } from "../lib/planData";
+import { explorer, limitWords, type PlanData } from "../lib/planData";
 
 /** ETH for the book: three decimals from 1 ETH up, three significant digits below (testnet offers are 0.000461 ETH). */
 const amt = (v: string | bigint) => { const x = Number(eth(v, 18).replace(/,/g, "")); return x >= 1 ? eth(v, 3) : String(Number(x.toPrecision(3))); };
@@ -29,9 +29,11 @@ export default function Book({ d, initial }: { d: PlanData; initial?: number }) 
   useEffect(() => {
     if (!d.books) return;
     const urls = [1, 2].map((r) => `/data/books/${d.books}-t${tranche}-r${r}.json`);
+    // the build lists the transcripts that exist, so a missing one is never asked for
+    if (d.bookFiles) return setFiles(urls.filter((u) => d.bookFiles!.includes(u)));
     Promise.all(urls.map((u) => fetch(u, { method: "HEAD" }).then((r) => (r.ok && r.headers.get("content-type")?.includes("json") ? u : null)).catch(() => null)))
       .then((ok) => setFiles(ok.filter(Boolean) as string[]));
-  }, [d.books, tranche]);
+  }, [d.books, d.bookFiles, tranche]);
   if (!withBook.includes(tranche)) return null;
 
   const x = explorer(d); // a public chain: each post links to its transaction
@@ -106,7 +108,7 @@ export default function Book({ d, initial }: { d: PlanData; initial?: number }) 
         </table>
         <p className="muted small">
           Words are free; bids are not. The agent sets the auction floor from what it can check on-chain, and the contract refuses any floor
-          below the limit price, so a sale is never below the limit, to the wei, after CCA rounding. Bidders are read from the auction's own
+          below the limit price, so a sale is {limitWords(d)}. Bidders are read from the auction's own
           BidSubmitted events, so a bid shows here even if its bidder never posted.{d.personas && Object.keys(d.personas).length ? " Names in the left column mark the team's own demo buyers and test wallets (see the README); every other address is someone else." : ""}
         </p>
         {files.length > 0 && (
