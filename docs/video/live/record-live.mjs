@@ -246,11 +246,12 @@ async function scout(path, waitText) {
     try { await page.goto(BS + path, { waitUntil: 'domcontentloaded', timeout: 60000 }); break; }
     catch (e) { if (k >= 6) throw e; console.log('  retry', path, String(e).split('\n')[0]); await sleep(4000); }
   }
-  if (waitText) await page.getByText(waitText).first().waitFor({ timeout: 90000 });
+  if (waitText) await page.getByText(waitText).first().waitFor({ timeout: 60000 }).catch(() => console.log('  WARNING: no', String(waitText), 'on', path));
   await sleep(2500);
   await page.addStyleTag({ content: 'iframe, [class*="adbutler"], [class*="AdBanner"], [data-id="ad"]{display:none!important}' });
   await page.evaluate(() => {
     for (const el of document.querySelectorAll('div, span')) {
+      if (el.childElementCount === 0 && el.textContent.trim() === 'Sponsored:') { el.parentElement.style.display = 'none'; continue; } // the text banner over the title
       if (el.childElementCount === 0 && el.textContent.trim() === 'Sponsored') {
         const row = el.closest('[class]')?.parentElement; // the label's grid cell: hide it and the banner next to it
         if (row) { row.style.display = 'none'; if (row.nextElementSibling) row.nextElementSibling.style.display = 'none'; }
@@ -343,23 +344,24 @@ cdp = await capture(desk);
 await cue('Decision');
 await settle();
 
-const sale = await hop(cdp, () => scout(`/tx/${SALE}?tab=logs`, /TrancheAuctioned|TrancheSwapped/));
+const sale = await hop(cdp, () => scout(`/tx/${SALE}`, /called sellBy/));
 cdp = await capture(sale);
 await jump(sale, 900, 450);
 await cue('Sale');
-const ev = sale.getByText(/TrancheAuctioned|TrancheSwapped/).first();
-await pageTo(sale, ev, 160); await to(sale, ev, 0.2); await sleep(1200);
-await flick(sale, 380, 1100);
+await to(sale, sale.getByText(/called sellBy/).first(), 0.4); await sleep(1500);
+const moved = sale.getByText(/Tokens transferred/).first();
+if (await moved.count()) { await pageTo(sale, moved, 300); await to(sale, moved, 0.5); await sleep(1500); }
 facts.saleText = (await text(sale.locator('main'))).slice(0, 2500);
 await settle();
 
 if (AUCTION) {
-  const au = await hop(cdp, () => scout(`/address/${AUCTION}`, 'submitBid'));
+  const au = await hop(cdp, () => scout(`/address/${AUCTION}?tab=logs`, /BidSubmitted/));
   cdp = await capture(au);
   await jump(au, 900, 500);
   await cue('Bids');
-  const bid = au.getByText('submitBid').first();
-  await pageTo(au, bid, 380); await to(au, bid, 0.5); await sleep(1500);
+  const bid = au.getByText(/BidSubmitted/).first();
+  if (await bid.count()) { await pageTo(au, bid, 380); await to(au, bid, 0.5); } else await flick(au, 500, 1200);
+  await sleep(1500);
   facts.auctionText = (await text(au.locator('main'))).slice(0, 2500);
   await settle();
 }
