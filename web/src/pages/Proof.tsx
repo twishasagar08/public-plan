@@ -94,7 +94,7 @@ const SIDE_X = "https://sepolia.basescan.org";
 const SIDE: [kind: "held" | "refused" | "allowed" | "step", label: string, hash: string][] = [
   ["held", "The side agent key files a 1,000-token transfer with executeWithTimeLock; Bloxchain holds it as txId 5 until a release 1 day later", "0x4f973d9f46f52b2b837138861ac23aedfbfadb4b12b37c187f9fff4490744da4"],
   ["refused", "The reviewer key approves txId 5 directly before its release: BeforeReleaseTime", "0xb40cbd7e2157e7be430b1dd41d3a9e71052284fd88678eaa89971ba62fe90145"],
-  ["allowed", "Held, then approved by the reviewer's signed meta-approval (Bloxchain's documented delegated approval path; the direct early approval is refused): the setup broadcaster relays it and txId 5 settles about a day before the release, not after a completed 1-day wait", "0xd1e71e6447849610d4df3b9abd55f19ba9eb892dc84eb5ab695e2056ac023282"],
+  ["allowed", "Held, then approved by the reviewer's signed meta-approval (Bloxchain's documented delegated approval path; the direct early approval is refused): the setup broadcaster relays it and txId 5 settles about a day before the release, not after a completed 1-day wait; a token transfer only, so the 1,000 tokens left with no payment", "0xd1e71e6447849610d4df3b9abd55f19ba9eb892dc84eb5ab695e2056ac023282"],
   ["step", "A plan from the current PublicPlan.sol is deployed: 6 tranches of 10,000 tokens, limit 85% of spot", "0x0fc33890a525c36ab241ef81377fd0f816196086e6c252ef0c0bdd39f2bba124"],
   ["step", "The plan is adopted as the side account's only broadcaster", "0x5a84e39fe4b268008417cf11b46444cc94ee82b2a6ef78e77b87e40c32467243"],
   ["allowed", "Tranche 1 goes to a 5,000-block Uniswap CCA auction through the plan, floor 6% above the limit (operator-run)", "0xdd3452f909bd1fa4416af7da57c1105b87bf7b1862a26f6034217245382f4119"],
@@ -149,7 +149,8 @@ function V4Hook() {
       <p className="muted small">
         PlanGuardHook reads a PublicPlan and makes the v4 pool refuse the plan side's off-plan sells: more than one tranche,
         before the plan's time or interval, or below its limit price. Everyone else trades normally. The plan side is a sell
-        whose PoolManager caller is the plan or its account, or whose transaction comes from the plan's agent key. Run by the
+        whose PoolManager caller is the plan or its account, or whose transaction comes from the plan's agent key (tx.origin). It is a
+        standalone demo, not on the plan's sale path and not one of the plan's guarantees. Run by the
         operator on Uniswap's Base Sepolia PoolManager, except one sale whose size the model chose; the plan side is the founder key acting
         as this plan's agent, and the trader is a team key. The hook cannot see who pays a router's swap, so tokens moved to
         another wallet trade freely, and sales in other venues never reach it; it does not update the plan's own state. This
@@ -178,12 +179,12 @@ const HELD: [kind: "held" | "reason" | "refused" | "allowed" | "cancelled" | "st
   ["held", "Model-decided sale, held: gpt-5.4-mini decides to sell 15,000 tokens at 0.1 ETH per 1M; the rule trips (1.5% of pool depth), so the side agent key files it with executeWithTimeLock as txId 6", "0xb5ffb779be9777e28ad1e7a13b08754daee7eea477645fbe05cb803f2d555460"],
   ["reason", "The model's reason for txId 6, on chain as the calldata of a memo from the side agent key", "0x4a628b59ce452aeb55c891ad14625f81023288269aeab0005c301fc8f350e7ef"],
   ["refused", "The reviewer key approves txId 6 directly before its release: BeforeReleaseTime", "0xdfe3e4574fb448c8d0842f2a98c48e4c66f27793bfac118ffa1bcfea36d9caef"],
-  ["allowed", "Held, then approved by the reviewer's signed meta-approval (Bloxchain's documented delegated approval path; the direct early approval is refused): the setup broadcaster relays it and txId 6 settles about a day before the release, not after a completed 1-day wait; the 15,000 tokens reach the buyer", "0xa443e277e2764aebdc16469d5d74c3fca7952f4f4f6cfa3cbd3742ab5c59baab"],
+  ["allowed", "Not a review approval: the reviewer's signed meta-approval (Bloxchain's documented delegated approval path; the direct early approval is refused) settles txId 6 about a day before the release; it is a token transfer only, so 15,000 tokens went to the team's bidder wallet and nothing was paid for them", "0xa443e277e2764aebdc16469d5d74c3fca7952f4f4f6cfa3cbd3742ab5c59baab"],
   ["held", "Model-decided sale, held: gpt-5.4-mini decides to sell 12,000 tokens at 0.099 ETH per 1M; the rule trips (1.2% of pool depth, 4.63% above the limit), filed as txId 7", "0x9680e2535cf6a14e84b25e5db86690ac948df2fa56618f3cdaaccfe0b9d63ca1"],
   ["reason", "The model's reason for txId 7, on chain as the calldata of a memo from the side agent key", "0x026f99bddff2ad6eb50e0535e5ff5f86d380c93836650e68556001c5fae793b1"],
   ["cancelled", "Reviewer cancelled: the reviewer key cancels txId 7 during its hold; CANCELLED, the buyer gets nothing, the tokens stay in the account", "0x74384e2ac2a5631a58867188ba489d27e17a4fc3df52726839895025f939e285"],
 ];
-const HELD_TAG = { held: "held", reason: "reason", refused: "refused", allowed: "approved", cancelled: "cancelled", step: "setup" } as const;
+const HELD_TAG = { held: "held", reason: "reason", refused: "refused", allowed: "settled early", cancelled: "cancelled", step: "setup" } as const;
 
 function HeldSale() {
   return (
@@ -195,9 +196,10 @@ function HeldSale() {
         agent key files it through Bloxchain's executeWithTimeLock, and the model's reason goes on chain. The operator chose the
         buyer (the team's own bidder wallet), the sizes, the prices, the thresholds, and which sale the reviewer (a team key)
         approves or cancels. The buyer's offer is an operator input written into the prompt: that wallet posted no offer on
-        chain and paid nothing. Only the token leg runs. The direct early approval was refused (BeforeReleaseTime). Case A
-        was then approved by the reviewer's signed meta-approval (Bloxchain's documented delegated approval path, which does not
-        enforce the release time) and settled about a day early: not a completed 1-day wait. The live plan's sales still go
+        chain and paid nothing. Only the token leg runs. The review evidence is the cancel (txId 7, and a second cancel, case C,
+        in deployments/base-sepolia-side2.links.md) and the refused direct early approval (BeforeReleaseTime). Case A is not a
+        review approval: the reviewer's signed meta-approval (Bloxchain's documented delegated approval path, which does not
+        enforce the release time) settled it about a day early, and with no payment leg its 15,000 tokens left for nothing. The live plan's sales still go
         straight through its plan. Every transaction is in deployments/base-sepolia-side2.links.md.
       </p>
       <ol>
