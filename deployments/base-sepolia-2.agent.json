@@ -1,0 +1,33 @@
+{
+  "chainId": 84532,
+  "plan": "0xE5F73123DCeEA89280eBB4157f553c0E1C4E73Ca",
+  "decisions": [
+    {
+      "at": "2026-12-06T00:56:35.954Z",
+      "path": "desk",
+      "tranche": 1,
+      "llm": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "by": "model",
+      "venue": "swap",
+      "blocks": 0,
+      "floorWad": "0",
+      "reason": "Swap now. Verified auction demand does not support a floor above swap without risking thinner demand or worse price; the best executable outcome is the spot swap. | Rules would: swap now.",
+      "operatorKnobs": {
+        "BOOK_SECONDS": "600",
+        "REPLY_SECONDS": "600",
+        "REQUIRE_MODEL": "1",
+        "LLM_CACHE": "off",
+        "LOG_RPC_URL": "https://base-sepolia-rpc.publicnode.com",
+        "LLM_PROVIDER": "openai",
+        "SELLER_PROVIDER": "openai"
+      },
+      "tx": "0x13d400d8f19ced2ac8c5dedbe67a4feaeb500e6f9b4dcd2c4d6a430da4d95dc5",
+      "block": 67983635,
+      "status": "success",
+      "link": "https://sepolia.basescan.org/tx/0x13d400d8f19ced2ac8c5dedbe67a4feaeb500e6f9b4dcd2c4d6a430da4d95dc5"
+    }
+  ]
+}
