@@ -1,0 +1,26 @@
+{
+  "account": "0xDDcADdad61C0f3F7eF94F453561B3F7A58f8DEEb",
+  "agent": "0x5298057429611Bf5606dda6FbF07Cc7B73e602Bc",
+  "chainId": 84532,
+  "deployBlock": 68082541,
+  "fee": 3000,
+  "hook": "0xD67817000E16aC960023B10018Fe649AAe1D40C0",
+  "hookSalt": "0x00000000000000000000000000000000000000000000000000000000000043b9",
+  "interval": 600,
+  "limitSqrtPriceX96": 88579778557147855148050858080363,
+  "minPriceWad": 800000000000,
+  "plan": "0xa201E2D16A820506DeC8aD2152430af24915AB0c",
+  "planProceeds": 504953759118665,
+  "planSold": 500000000000000000000,
+  "poolId": "0x0a415dd44f9cc9642bedeaccbf0048be2445d377af57f68528a2735689f3e8c6",
+  "poolManager": "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
+  "poolModifyLiquidityTest": "0x37429cD17Cb1454C34E7F50b09725202Fd533039",
+  "poolSwapTest": "0x8B5bcC363ddE2614281aD875bad385E0A785D3B9",
+  "sourcify": {
+    "hook": "exact_match",
+    "plan": "exact_match"
+  },
+  "tickSpacing": 60,
+  "token": "0xB97A7e1a3631489b0825b484129B4623b9D53aA9",
+  "trancheMax": 6000000000000000000000
+}
