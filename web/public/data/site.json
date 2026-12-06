@@ -42,7 +42,8 @@
     "0xf988d7451f049b699d8b833429b68030899985a7": "Bluffer (team demo buyer)",
     "0xb3bf2386e4788f8801a17d5b42048dc569b49b0a": "Manipulator (team demo buyer)",
     "0xf0e2452537d210b828d68be9a1e2eea06f1b955b": "Outside test (posted by hand)",
-    "0x18238b0ac0e59da84bf95c82d451bbcd81e5d822": "Test bidder (founder-funded)"
+    "0x18238b0ac0e59da84bf95c82d451bbcd81e5d822": "Test bidder (founder-funded)",
+    "0x3360e68e600312a1222d28bc9566bafa1115dcc9": "Team bidder (faucet-funded, not by the founder)"
   },
   "books": "forklive",
   "recorded": {
