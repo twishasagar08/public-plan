@@ -1,10 +1,11 @@
 import { useState } from "react";
 import Book from "../components/Book";
 import Governed from "../components/Governed";
+import ModelVsRules from "../components/ModelVsRules";
 import { Unlock } from "../components/motion";
 import RunSwitch, { source } from "../components/RunSwitch";
 import { duration, eth, price, short, tokens, when } from "../lib/format";
-import { explorer, finished, limitWords, slots, type Change, type PlanData, type Proposed, type Sale } from "../lib/planData";
+import { explorer, finished, limitWords, nextWords, slots, type Change, type PlanData, type Proposed, type Sale } from "../lib/planData";
 import { useClock, useLoadFailed, usePlan } from "../lib/usePlan";
 import "./plan.css";
 
@@ -59,7 +60,7 @@ function Dial({ d, now, pick, onPick }: { d: PlanData; now: number; pick: number
       })}
       <line x1={pt(t * 360, 92)[0]} y1={pt(t * 360, 92)[1]} x2={pt(t * 360, 150)[0]} y2={pt(t * 360, 150)[1]} stroke="#f5c26b" strokeWidth="3" strokeLinecap="round" className="hand" />
       <text x="200" y="212" textAnchor="middle" className="big">{d.sold}<tspan className="of"> / {n}</tspan></text>
-      <text x="200" y="240" textAnchor="middle" className="cap">{finished(d) ? "plan finished" : due > 0 ? `next in ${duration(due)}` : "next tranche due"}</text>
+      <text x="200" y="240" textAnchor="middle" className="cap">{finished(d) ? "plan finished" : due > 0 ? `next in ${duration(due)}` : nextWords(d, now, true) === "due" ? "next tranche due" : nextWords(d, now, true)}</text>
     </svg>
   );
 }
@@ -211,6 +212,25 @@ function thinBook(d: PlanData) {
   return `Each auction here had a single bidder${ours}, so it cleared at the floor and returned the rest of the tranche to the account.${capped}`;
 }
 
+/** Who sent the refused transactions, read from each transaction itself; when a sender was not read, no sender is named. */
+function refusalSenders(d: PlanData) {
+  const rs = d.refused ?? [];
+  const generic = "We sent these on purpose, to show the plan and the account refusing them; each one's label says who sent it.";
+  if (!rs.length || rs.some((r) => !r.from)) return generic;
+  const name = (a: string) => {
+    const x = a.toLowerCase();
+    if (x === d.owner.toLowerCase()) return "the founder's key";
+    if (x === d.agent.toLowerCase()) return "the agent key (operator probes, not model decisions)";
+    const role = d.governance?.roles.find((r) => r.wallets.some((w) => w.toLowerCase() === x));
+    if (role?.name === "RECOVERY_ROLE") return "the recovery key";
+    if (d.personas?.[x]) return `the team's own wallet "${d.personas[x]}"`;
+    return short(a);
+  };
+  const who = [...new Set(rs.map((r) => name(r.from!)))];
+  const list = who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : who[0];
+  return `We sent these on purpose, to show the plan and the account refusing them. Sent by ${list}, as each transaction shows.`;
+}
+
 export default function Plan() {
   const d = usePlan();
   const now = useClock(d);
@@ -231,7 +251,7 @@ export default function Plan() {
             <Unlock text="A founder's sale, readable by anyone" />
             <p className="lede muted">
               {short(d.owner)} put {d.symbol} in a Bloxchain account and gave it one plan: {d.tranches} tranches, one every{" "}
-              {duration(d.interval)}, at a limit price of {price(d.minPriceWad)} {d.symbol}: {limitWords(d)}. An agent picks how each tranche sells. The account refuses anything else.
+              {duration(d.interval)}, at a limit price of {price(d.minPriceWad)} {d.symbol}. {limitWords(d)} An agent picks how each tranche sells. The account refuses anything else.
             </p>
           </div>
           <div className="stats">
@@ -239,7 +259,7 @@ export default function Plan() {
             <div><span className="label">ETH raised</span><b className="mint">{eth(raised(d), 4)}</b></div>
             <div><span className="label">WETH in the account</span><b className="mint">{eth(d.balances.weth, 4)}</b><span className="label held-eth">+ {eth(d.balances.eth, 4)} ETH held</span></div>
             <div><span className="label">{d.symbol} still held</span><b>{tokens(d.balances.token)}</b></div>
-            <div><span className="label">Next tranche</span><b className="brass">{finished(d) ? "done" : due > 0 ? duration(due) : "due now"}</b></div>
+            <div><span className="label">Next tranche</span><b className={`brass ${nextWords(d, now)?.includes(", ") ? "late" : ""}`}>{nextWords(d, now)?.split(", ")[0] ?? duration(due)}</b>{nextWords(d, now)?.includes(", ") && <span className="label held-eth">{nextWords(d, now)!.split(", ").slice(1).join(", ")}</span>}</div>
             <div><span className="label">Plan change in</span><b className="brass">{pending ? (pending.releaseAt - now > 0 ? duration(pending.releaseAt - now) : "now") : "none filed"}</b></div>
           </div>
         </div>
@@ -272,6 +292,13 @@ export default function Plan() {
         <div className="sales">{[...d.sales].reverse().map((s) => <SaleCard key={s.index} d={d} s={s} />)}</div>
         {thinBook(d) && <p className="note muted reveal">{thinBook(d)}</p>}
 
+        {d.testnet && (
+          <>
+            <h2 className="sub reveal mvr-h">The model against the fixed rules</h2>
+            <ModelVsRules d={d} />
+          </>
+        )}
+
         {d.refused && d.refused.length > 0 && (
           <>
             <h2 className="sub reveal">Refused on Base Sepolia, as real transactions</h2>
@@ -290,7 +317,7 @@ export default function Plan() {
               ))}
             </div>
             <p className="note muted reveal">
-              We sent these on purpose, from the deployment script and from an operator probe with the agent key, to show the plan and the account refusing them. The status and gas come from each receipt;
+              {refusalSenders(d)} The status and gas come from each receipt;
               the error is the transaction re-run with eth_call at the block before it.
             </p>
           </>

@@ -2,8 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { Go, Unlock, reduced } from "../components/motion";
 import { duration, eth, tokens, when } from "../lib/format";
-import { finished, slots } from "../lib/planData";
-import { usePlan } from "../lib/usePlan";
+import { nextWords, slots } from "../lib/planData";
+import { useClock, usePlan } from "../lib/usePlan";
 import RunSwitch from "../components/RunSwitch";
 import { vault, type Hud } from "../three/store";
 import "./home.css";
@@ -13,7 +13,7 @@ const Vault = lazy(() => scene);
 
 const CHAPTERS = [
   ["The plan is locked in", "The founder sets the sale once: how many tranches, how far apart, and the lowest price. The tokens sit in a Bloxchain account whose only broadcaster is that plan, so every transfer out has to pass through it."],
-  ["On its hour, one bolt opens", "Buyer agents bid for the tranche in a public book. The selling agent checks each wallet, calls out bluffs, sets the CCA auction floor and publishes why. The ETH flows straight back into the account."],
+  ["On its hour, one bolt opens", "Buyer agents bid for the tranche in a public book. The selling agent checks each wallet, calls out bluffs, picks a Uniswap swap or sets a CCA auction floor, and publishes why. The ETH flows straight back into the account."],
   ["Everything else sparks off the steel", "Too early, too big, sent elsewhere, a floor talked under the limit price, signed by another key: refused. The founder cannot skip the plan either."],
   ["Changes wait in the open", "A new plan can be proposed at any time, but the account's time lock holds it for the cooling-off. Holders see it coming for the whole cooling-off, one day or more, before it can act."],
 ];
@@ -55,7 +55,8 @@ export default function Home() {
   }, [d]);
 
   const raised = d ? d.sales.reduce((s, x) => s + BigInt(x.proceeds ?? "0"), 0n) : 0n;
-  const due = d ? d.nextAt - d.now : 0;
+  const now = useClock(d);
+  const due = d ? d.nextAt - now : 0;
   return (
     <div className="home">
       <div className="vault-wrap">{n && <Suspense fallback={null}><Vault onHud={setHud} n={n} /></Suspense>}</div>
@@ -70,8 +71,8 @@ export default function Home() {
           <Unlock text="Agents bargain. The chain keeps them honest." />
           <p>
             Public Plan locks an insider's tokens in a Bloxchain account that only one plan can open. Before each tranche, buyer
-            agents post offers on-chain; the selling agent checks their wallets, questions them in public and sets the Uniswap
-            auction floor. Every move off the plan is refused.
+            agents post offers on-chain; the selling agent checks their wallets, questions them in public, then picks a Uniswap swap or
+            sets a CCA auction floor. Every move off the plan is refused.
           </p>
           <div className="ctas">
             <Go to="/plan" className="btn">Watch the plan <span className="arrow">→</span></Go>
@@ -83,7 +84,8 @@ export default function Home() {
             <span className={`chip ${d.source}`}><span className="dot" />{d.testnet ? (d.source === "live" ? "live · Base Sepolia testnet" : d.source === "recorded" ? "recorded · first Base Sepolia plan" : `saved read, ${d.readAt ? when(d.readAt) : "time unknown"} · Base Sepolia testnet`) : d.source === "live" ? (d.fork ? "live on a fork" : "live on Base") : "recorded fork run"}</span>
             <div className="row"><span>Tranches sold</span><b>{d.sold}<small>/{d.tranches}</small></b></div>
             <div className="row"><span>ETH raised</span><b className="mint">{eth(raised, 4)}</b></div>
-            <div className="row"><span>Next tranche</span><b className="brass">{finished(d) ? "done" : due > 0 ? duration(due) : "due"}</b></div>
+            <div className="row"><span>Next tranche</span><b className={`brass ${nextWords(d, now)?.includes("waiting") ? "late" : ""}`}>{nextWords(d, now, true) ?? duration(due)}</b></div>
+            {nextWords(d, now)?.includes("waiting") && <div className="row late"><span>waiting for the agent (runs on the team's laptop)</span></div>}
           </aside>
         )}
       </section>

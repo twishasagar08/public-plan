@@ -8,7 +8,10 @@ type Live = { rpc: string; rpcs?: string[]; logRpcs: [string, number][]; explore
 type Site = { live: Live; recorded: { snapshot: string; date: string }; personas?: Record<string, string>; books?: string };
 /** public/data/plans.json, written by scripts/testnet-data.ts: the Base Sepolia plans that exist, which one is live
  *  (the newest), which one is shown as the recorded first plan, and the desk transcripts present under /data/books. */
-type PlanEntry = { deployment: string; snapshot: string | null; books: string; rounding: "up" | "1wei"; plan: string; sold?: number; tranches?: number; personas?: Record<string, string> };
+/** One note per tranche the agent sold, from deployments/<name>.agent.json: who decided, and the whole-tranche swap
+ *  quote it had when it decided. */
+export type AgentNote = { tranche: number; by: string; path?: string; swapWei?: string };
+type PlanEntry = { deployment: string; snapshot: string | null; books: string; rounding: "up" | "1wei"; plan: string; sold?: number; tranches?: number; personas?: Record<string, string>; agent?: AgentNote[] };
 export type Plans = { live: string; first: string | null; plans: Record<string, PlanEntry>; bookFiles: string[] };
 
 /** Which run the pages show: the live testnet plan, the first Base Sepolia plan as recorded, or the Base fork run. */
@@ -57,7 +60,7 @@ async function extras(name: string) {
 
 /** The last saved read of a plan (scripts/testnet-data.ts), with the labelled transactions from deployments/. */
 const saved: Record<string, () => Promise<PlanData>> = {};
-async function getSaved(name: string): Promise<PlanData> {
+export async function getSaved(name: string): Promise<PlanData> {
   const p = await getPlans();
   const snap = p.plans[name]?.snapshot;
   if (!snap) throw new Error(`no saved read of ${name} yet`);
@@ -124,7 +127,8 @@ async function loadLive(prev?: PlanData): Promise<PlanData> {
     d.label = `Base Sepolia testnet · test token ${d.symbol}`;
     // a refused transaction never changes, so one the saved read already decoded is not replayed
     const refusedTxs = net.txs.filter((t) => t.kind === "refused");
-    const known = new Map((since?.refused ?? []).filter((r) => r.says && r.status).map((r) => [r.tx.toLowerCase(), r]));
+    // (one saved before reads kept the sender is read again, so the page can say who sent it)
+    const known = new Map((since?.refused ?? []).filter((r) => r.says && r.status && r.from).map((r) => [r.tx.toLowerCase(), r]));
     // the account panel, the refused transactions and the proposed plan are extra: if their reads fail, the plan still shows
     const [g, refused] = await Promise.all([
       Promise.race([readGovernance(client, d.account, d.owner), timeout(12_000)]).catch((e) => (console.warn("account read failed", e), undefined)),

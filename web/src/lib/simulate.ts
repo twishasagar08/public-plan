@@ -53,7 +53,13 @@ function tranche(d: PlanData, o: { to?: Address; amount?: bigint; signer?: Addre
   };
 }
 
-export type Attempt = "early" | "big" | "elsewhere" | "talkedDown" | "founderRelays" | "founderSigns" | "drain" | "changeNow";
+/** The agent's own transfer of a tranche to itself, shaped like the one it sent on Base Sepolia (SIGN_META_REQUEST_AND_APPROVE). */
+function skipPlan(d: PlanData, handlerSelector: Hex) {
+  const m = tranche(d, { handlerSelector, to: d.agent });
+  return { ...m, params: { ...m.params, action: 3 }, txRecord: { ...m.txRecord, params: { ...m.txRecord.params, requester: d.agent } } };
+}
+
+export type Attempt = "early" | "big" | "elsewhere" | "talkedDown" | "founderRelays" | "founderSigns" | "drain" | "agentSkips" | "changeNow";
 /** ahead: set when "early" was asked about the tranche after the one that is due (see earlyCall) */
 /** unreached: no answer came back from the chain (rate limit, timeout, network). That is not a refusal, and not a pass. */
 export type Answer = { refused: boolean; says: string; raw?: Hex; ahead?: { tranche: number; nextAt: number }; unreached?: true };
@@ -96,6 +102,9 @@ export async function attempt(client: PublicClient, d: PlanData, which: Attempt)
     // the founder asks the account, as its owner, to move every token to themselves
     drain: { from: d.owner, to: d.account, data: encodeFunctionData({ abi, functionName: "executeWithTimeLock", args: [
       d.token, 0n, ERC20_TRANSFER, encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [d.owner, BigInt(d.balances.token)]), 200_000n, keccak256(toHex("ERC20_TRANSFER"))] }) },
+    // the agent hands a transfer of a tranche to its own wallet straight to the account, skipping the plan: only the plan
+    // is the account's broadcaster, so Bloxchain refuses the agent itself
+    agentSkips: { from: d.agent, to: d.account, data: encodeFunctionData({ abi, functionName: "requestAndApproveExecution", args: [skipPlan(d, handlerSelector)] }) },
     changeNow: { from: d.owner, to: d.account, data: encodeFunctionData({ abi, functionName: "updateBroadcasterDelayedApproval", args: [BigInt(d.changes.find((c) => c.status === "pending")?.txId ?? 0)] }) },
   };
   let early: Awaited<ReturnType<typeof earlyCall>> = { ahead: undefined, override: undefined };
@@ -112,14 +121,15 @@ export async function attempt(client: PublicClient, d: PlanData, which: Attempt)
 const SENT: Partial<Record<Attempt, RegExp>> = {
   early: /too early/i,
   talkedDown: /floor below limit/i,
-  drain: /NoPermission/,
+  drain: /^founder.*NoPermission/i, // by label, so the founder's and the agent key's NoPermission never swap rows
+  agentSkips: /agent key.*NoPermission/i,
   changeNow: /BeforeReleaseTime/,
 };
 export function sentRefusal(which: Attempt | null, d: PlanData): (Refused & { label: string }) | undefined {
   const re = which && SENT[which];
   if (!re) return undefined;
   const fromLinks = d.links?.find((t) => t.kind === "refused" && re.test(t.label));
-  const read = d.refused?.find((r) => re.test(r.label) || (!!r.says && re.test(r.says)));
+  const read = d.refused?.find((r) => re.test(r.label) || (which !== "drain" && which !== "agentSkips" && !!r.says && re.test(r.says)));
   if (read) return read;
   return fromLinks && { label: fromLinks.label, tx: fromLinks.hash };
 }
@@ -144,7 +154,7 @@ export function decodeRevert(e: unknown): Answer {
  *  eth_call against the state just before its block. */
 export async function readRefused(client: PublicClient, label: string, hash: Hex): Promise<Refused> {
   const [tx, receipt] = await Promise.all([client.getTransaction({ hash }), client.getTransactionReceipt({ hash })]);
-  const out: Refused = { label, tx: hash, status: receipt.status, block: Number(receipt.blockNumber), gasUsed: String(receipt.gasUsed) };
+  const out: Refused = { label, tx: hash, status: receipt.status, block: Number(receipt.blockNumber), gasUsed: String(receipt.gasUsed), from: tx.from };
   if (receipt.status === "reverted" && tx.to) {
     try {
       await client.call({ account: tx.from, to: tx.to, data: tx.input, gas: tx.gas, blockNumber: receipt.blockNumber - 1n });

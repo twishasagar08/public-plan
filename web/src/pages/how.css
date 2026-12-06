@@ -59,3 +59,21 @@
 .verdict .sent code { font-size: 0.88rem; margin: 0; }
 .verdict .sent .small { font-size: 0.84rem; }
 .verdict.none code { color: var(--dim); }
+/* holds: the early refusal next to the same approval simulated at its release time */
+.holds-lede { max-width: 72ch; margin: -10px 0 22px; }
+.holds { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 70px; }
+.hold h3 { margin: 0 0 14px; font-size: 1.12rem; }
+.hold .pair { display: grid; gap: 10px; }
+.hold .side { display: grid; gap: 6px; padding: 10px 12px; border-left: 3px solid var(--line-2); background: rgba(255, 255, 255, 0.025); }
+.hold .side.no { border-color: var(--red); }
+.hold .side.ok { border-color: var(--mint); }
+.hold .side code { font: 500 0.82rem var(--mono); overflow-wrap: anywhere; }
+.hold .side.no code { color: var(--red); } .hold .side.ok code { color: var(--mint); } .hold .side.none code { color: var(--dim); }
+.hold .side .label { text-transform: none; letter-spacing: 0.02em; }
+.hold .side a { color: var(--brass); }
+@media (max-width: 900px) { .holds { grid-template-columns: 1fr; } }
+.holds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.hold, .hold .side { min-width: 0; }
+.hold .side, .hold .side a { overflow-wrap: anywhere; }
+@media (max-width: 900px) { .holds { grid-template-columns: minmax(0, 1fr); } }
+.holds.n1 { grid-template-columns: minmax(0, 720px); }

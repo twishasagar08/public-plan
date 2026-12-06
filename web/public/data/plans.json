@@ -8,8 +8,20 @@
       "books": "base-sepolia-2",
       "rounding": "up",
       "plan": "0xE5F73123DCeEA89280eBB4157f553c0E1C4E73Ca",
-      "sold": 1,
-      "tranches": 6
+      "sold": 2,
+      "tranches": 6,
+      "agent": [
+        {
+          "tranche": 1,
+          "by": "model",
+          "path": "desk"
+        },
+        {
+          "tranche": 2,
+          "by": "model",
+          "path": "desk"
+        }
+      ]
     },
     "base-sepolia": {
       "deployment": "/data/base-sepolia.json",
@@ -18,13 +30,34 @@
       "rounding": "1wei",
       "plan": "0x045CA6c5CC4ECE682E315D11BC7A926ee509872C",
       "sold": 4,
-      "tranches": 4
+      "tranches": 4,
+      "agent": [
+        {
+          "tranche": 2,
+          "by": "model",
+          "path": "empty book",
+          "swapWei": "4317811562985898"
+        },
+        {
+          "tranche": 3,
+          "by": "model",
+          "path": "desk"
+        },
+        {
+          "tranche": 4,
+          "by": "model",
+          "path": "desk",
+          "swapWei": "1073000000000000"
+        }
+      ]
     }
   },
   "bookFiles": [
     "/data/books/base-sepolia-2-t0-r1.json",
     "/data/books/base-sepolia-2-t0-r2.json",
     "/data/books/base-sepolia-2-t1-r1.json",
+    "/data/books/base-sepolia-2-t1-r2.json",
+    "/data/books/base-sepolia-2-t2-r1.json",
     "/data/books/base-sepolia-t2-r1.json",
     "/data/books/base-sepolia-t2-r2.json",
     "/data/books/base-sepolia-t3-r1.json",

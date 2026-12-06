@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import { decodeFunctionResult, encodeFunctionData, parseAbi } from "viem";
 import { Unlock, reduced } from "../components/motion";
 import { short, when } from "../lib/format";
 import { baseClient, explorer, limitWords, slots, type PlanData } from "../lib/planData";
-import { attemptWithRetry, sentRefusal, type Answer, type Attempt } from "../lib/simulate";
+import { attemptWithRetry, decodeRevert, sentRefusal, type Answer, type Attempt } from "../lib/simulate";
+import type { PendingOp } from "../lib/governance";
 import { useLoadFailed, usePlan } from "../lib/usePlan";
 import RunSwitch from "../components/RunSwitch";
 import "./how.css";
@@ -21,6 +23,7 @@ const MOVES: { id: Attempt | null; who: string; what: string; test: string; allo
   { id: "founderRelays", who: "Founder", what: "Calls the plan to sell a tranche", test: "test_onlyAgentMayRelayAndSign" },
   { id: "founderSigns", who: "Founder", what: "Signs a tranche transfer instead of the agent", test: "test_onlyAgentMayRelayAndSign" },
   { id: "drain", who: "Founder", what: "Asks the account to send every token to themselves", test: "test_insiderCannotSkipThePlan" },
+  { id: "agentSkips", who: "Agent", what: "Hands the account its own signed transfer of a tranche to itself, skipping the plan", test: "test_insiderCannotSkipThePlan" },
   { id: "changeNow", who: "Founder", what: "Approves the proposed new plan before its timelock ends", test: "test_planChangeWaitsForCoolingOff" },
 ];
 type Move = (typeof MOVES)[number];
@@ -43,7 +46,7 @@ type Verdict = Answer & { note: string };
 function explain(m: Move, a: Answer | undefined, d: PlanData): Verdict {
   if (m.allowed) {
     const last = d.sales.at(-1);
-    return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: `Allowed: this is the plan. Every such sale is on the Plan page with its reason${last?.kind === "auction" ? `; an auction clears at or above its floor, and the floor is ${limitWords(d)}` : ""}.` };
+    return { refused: false, says: last ? `Tranche ${last.index + 1}: ${last.kind === "swap" ? "TrancheSwapped" : "TrancheAuctioned"}` : "the first tranche is due " + when(d.nextAt), note: `Allowed: this is the plan. Every such sale is on the Plan page with its reason.${last?.kind === "auction" ? ` An auction clears at or above its floor. ${limitWords(d)}` : ""}` };
   }
   if (m.id === null) return { refused: true, says: 'Too little received', note: "The plan asks Uniswap's router for at least the limit price for the whole tranche, so the router itself refuses; the plan then checks the WETH that reached the account. A real swap is needed to show this one, so it is proved by a fork test instead." };
   if (!a) return d.rpc ? { refused: false, unreached: true, says: "asking the chain…", note: "" } : { refused: false, unreached: true, says: "no answer was saved for this move", note: "The saved read has no answer for this move, so there is nothing to show; it is not a refusal." };
@@ -59,21 +62,22 @@ function explain(m: Move, a: Answer | undefined, d: PlanData): Verdict {
   if (m.id === "early" && !a.says.includes("too early")) return { ...a, note: "The last tranche is due right now, so the plan's own checks let it through; the account stops the call only because it carries no real agent signature." };
   if (m.id === "changeNow" && !d.changes.some((c) => c.status === "pending")) return { ...a, note: "No change is waiting right now." };
   if (m.id === "changeNow" && !a.refused) return { ...a, note: "The cooling-off has run out, so the owner may now approve the change. That is the design: holders had the whole cooling-off to read the new plan first." };
+  if (m.id === "agentSkips" && a.says.startsWith("NoPermission")) return { ...a, note: "The Bloxchain account refuses the agent's own key: the agent may sign a tranche transfer, but only the plan, the account's one broadcaster, may hand it in." };
   return { ...a, note: a.says.startsWith("NoPermission") ? "The founder holds no permission to move the token; only the plan does." : "The plan contract's own check, word for word." };
 }
 const PARTS = (d: PlanData | null) => [
   { name: "Bloxchain account", role: "the vault", body: "A BasicAccount holds the tokens. Its owner, broadcaster and recovery roles are separate, and a role change waits out a timelock that everyone can read." },
   { name: "Public Plan contract", role: "the sundial", body: "Holds the plan's terms and is the account's only broadcaster. It relays one kind of request: a tranche transfer, signed by the agent, when the plan says so." },
   { name: "Selling agent", role: "the hand on the hour", body: "Runs a public book before each tranche: reads buyer agents' offers, checks every wallet on-chain, asks questions in public, then picks the venue and the auction floor, which code caps at what a verified buyer posted. It can sign tranche transfers and nothing else, and its reason goes on-chain." },
-  { name: "Uniswap", role: "the fountain", body: `Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, settled back into the account: ${limitWords(d)}.` },
+  { name: "Uniswap", role: "the fountain", body: `Small impact: one SwapRouter02 swap that the plan contract builds itself, paid straight to the account; the agent picks only the fee tier. Heavy impact: a Continuous Clearing Auction whose floor the agent sets, settled back into the account. ${limitWords(d)}` },
 ];
 
 const STEPS = (d: PlanData | null) => [
   ["The hour arrives", "The plan's next tranche time passes. Before that, every transfer the agent signs is refused."],
-  ["The agent runs the book", "Buyer agents post offers on-chain. The agent quotes Uniswap, checks each bidder's wallet (funds held, transaction count, WETH or tokens sent by the founder), questions them in public, and sets the floor from what it could verify."],
+  ["The agent runs the book", "Buyer agents post offers on-chain. The agent quotes Uniswap, checks each bidder's wallet (funds held, transaction count, WETH or tokens sent by the founder), questions them in public, then picks a swap or sets the auction floor from what it could verify."],
   ["It signs one transfer", "A Bloxchain meta-transaction for exactly one tranche, from the account to the plan contract. The agent role can sign nothing else."],
   ["The plan checks and relays it", "Right signer, right token, right recipient, right size, right time. Then it asks the account to execute, as its broadcaster."],
-  ["Uniswap sells it", `A swap with a minimum output at the limit price, or an auction that cannot clear below it: ${limitWords(d)}. Leftovers and proceeds go straight back to the account.`],
+  ["Uniswap sells it", `A swap with a minimum output at the limit price, or an auction that cannot clear below it. ${limitWords(d)} Leftovers and proceeds go straight back to the account.`],
   ["The reason stays public", "The sale event carries the agent's own words. This site reads them back from the chain, together with the next tranche time; for the recorded run, from a snapshot of the fork."],
 ];
 
@@ -168,6 +172,94 @@ function Breaker({ d }: { d: PlanData }) {
   );
 }
 
+const REPO = "https://github.com/twishasagar08/public-plan";
+const holdAbi = parseAbi([
+  "function approveTimeLockExecution(uint256 txId) returns (uint256)",
+  "function updateBroadcasterDelayedApproval(uint256 txId) returns (uint256)",
+]);
+type Sim = { state: "asking" | "ok" | "refused" | "nosim"; says: string };
+
+/** The owner's approval of a timelocked operation, asked of the chain as an eth_call whose block time is overridden to
+ *  one second after the release time (blockOverrides): nothing is signed or sent. A plan change is approved through
+ *  updateBroadcasterDelayedApproval; any other hold through approveTimeLockExecution. */
+async function simulateHold(d: PlanData, op: PendingOp): Promise<Sim> {
+  const functionName = op.operation === "BROADCASTER_UPDATE" ? "updateBroadcasterDelayedApproval" : "approveTimeLockExecution";
+  const data = encodeFunctionData({ abi: holdAbi, functionName, args: [BigInt(op.txId)] });
+  const time = BigInt(op.releaseTime + 1);
+  for (const rpc of d.rpcs ?? (d.rpc ? [d.rpc] : [])) {
+    try {
+      const r = await baseClient(rpc, d.chainId, 1).call({ account: d.owner, to: d.account, data, blockOverrides: { time } });
+      const out = r.data ? decodeFunctionResult({ abi: holdAbi, functionName, data: r.data }) : undefined;
+      return { state: "ok", says: `${functionName}(${op.txId}) returns ${out ?? "nothing"}` };
+    } catch (e) {
+      const a = decodeRevert(e);
+      if (a.unreached) continue; // an RPC that rejects the override, or is down: try the next one
+      const b = a.says.match(/^BeforeReleaseTime\((\d+), (\d+)\)/);
+      if (b && BigInt(b[2]) !== time) return { state: "nosim", says: `this RPC ignored the time override (it ran the call at ${when(Number(b[2]))}), so this is not a refusal` };
+      return { state: "refused", says: a.says };
+    }
+  }
+  return { state: "nosim", says: "no RPC could run the call at a later time (the override may not be supported); not a refusal, and not a pass" };
+}
+
+/** Each timelocked operation still waiting on the account: the real early refusal it got on chain, next to the same
+ *  approval simulated at its release time. */
+function Holds({ d }: { d: PlanData }) {
+  const ops = (d.governance?.pending ?? []).slice().sort((a, b) => a.releaseTime - b.releaseTime);
+  const [sims, setSims] = useState<Record<number, Sim>>({});
+  const live = !!d.rpc && !d.fork;
+  useEffect(() => {
+    if (!live) return;
+    let on = true;
+    for (const op of ops) simulateHold(d, op).then((r) => on && setSims((x) => ({ ...x, [op.txId]: r })));
+    return () => { on = false; };
+  }, [d, live]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d.testnet || !ops.length) return null;
+  const x = explorer(d);
+  const what = (op: PendingOp) => op.operation === "BROADCASTER_UPDATE" ? `Owner approves plan change #${op.txId}` : op.operation === "WETH_WITHDRAW" ? `Owner approves the withdraw of sale proceeds (#${op.txId})` : `Owner approves ${op.operation} (#${op.txId})`;
+  const test = (op: PendingOp) => op.operation === "BROADCASTER_UPDATE" ? ["test_planChangeWaitsForCoolingOff", "PublicPlan.fork.t.sol"] : ["test_ownerWithdrawsProceedsAfterTheTimelock", "NextWithdraw.fork.t.sol"];
+  return (
+    <>
+      <h2 className="sub reveal">Holds: refused early, allowed at their time</h2>
+      <p className="muted holds-lede reveal">
+        The account's timelock holds these owner requests in public. Each was sent early as a real transaction and refused. Next to it, the
+        same approval is asked of the chain with the block time set to one second after its release: an eth_call, nothing signed or sent.
+      </p>
+      <div className={`holds n${ops.length}`}>
+        {ops.map((op) => {
+          const early = d.refused?.find((r) => r.says?.startsWith(`BeforeReleaseTime(${op.releaseTime},`));
+          const sim = sims[op.txId] ?? (live ? { state: "asking", says: "asking the chain…" } : { state: "nosim", says: "the release-time simulation runs only on a live read of the plan; this view is a saved read" });
+          const [tname, tfile] = test(op);
+          return (
+            <div key={op.txId} className="hold panel reveal">
+              <h3>{what(op)}</h3>
+              <div className="pair">
+                <div className="side no">
+                  <span className="label">refused on Base Sepolia, as a real transaction</span>
+                  {early ? (
+                    <>
+                      <code>{early.says}</code>
+                      <span className="muted small">refused at {early.says!.match(/, (\d+)\)/) ? when(Number(early.says!.match(/, (\d+)\)/)![1])) : ""}{x && <> · <a className="addr" href={`${x}/tx/${early.tx}`} target="_blank" rel="noreferrer">{short(early.tx)}</a></>}</span>
+                    </>
+                  ) : <span className="muted small">no early attempt was sent for this one</span>}
+                </div>
+                <div className={`side ${sim.state === "ok" ? "ok" : sim.state === "refused" ? "no" : "none"}`}>
+                  <span className="label">{live ? `simulated at the release time, ${when(op.releaseTime + 1)} (+1 s), not executed` : `not simulated here · release time ${when(op.releaseTime)}`}</span>
+                  <code>{sim.says}</code>
+                  <span className="muted small">
+                    {sim.state === "ok" ? "The account would approve it then. " : ""}
+                    Fork test: <a href={`${REPO}/blob/main/contracts/test/${tfile}`} target="_blank" rel="noreferrer">{tname}</a>
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 export default function How() {
   const d = usePlan();
   const failed = useLoadFailed();
@@ -191,6 +283,7 @@ export default function How() {
         </p>
         <div className="how-run"><RunSwitch d={d} /></div>
         {d ? <Breaker d={d} /> : <p className="label">{failed ? "No RPC answered, and there is no saved read of this plan yet. Trying again every 15 seconds…" : "Reading the plan from the chain…"}</p>}
+        {d && <Holds d={d} />}
 
         <h2 className="sub reveal">The parts</h2>
         <div className="parts">

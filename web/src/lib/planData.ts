@@ -86,6 +86,7 @@ export type Refused = {
   block?: number;
   gasUsed?: string;
   says?: string; // the revert, re-run with eth_call at the transaction's block and decoded
+  from?: Address; // who sent it, from the transaction itself
 };
 
 export type PlanData = {
@@ -364,13 +365,37 @@ export function withAccountReleaseTimes(d: PlanData): PlanData {
   return d;
 }
 
-/** "Never below the limit", said exactly for the contract this plan runs: the first Base Sepolia plan (and the fork run)
- *  swept each auction up to 1 wei under the limit through CCA rounding; the contract deployed after it rounds the floor
- *  up and adds a one-per-million margin (contracts/src/PublicPlan.sol, sellByAuction). */
+/** "Never below the limit", as one sentence, said exactly for the contract this plan runs: the first Base Sepolia plan
+ *  (and the fork run) swept each auction up to 1 wei under the limit through CCA rounding; the contract deployed after it
+ *  rounds the floor up (contracts/src/PublicPlan.sol, sellByAuction). The full rounding statement, with its condition,
+ *  is on the Proof page (roundingDetail). */
 export const limitWords = (d: { rounding?: "up" | "1wei" } | null | undefined) =>
   d?.rounding === "up"
-    ? "never below the limit: this plan's contract rounds each auction floor up, with a one-per-million margin over the CCA's own 1-wei rounding"
-    : "never below the limit, less at most 1 wei of CCA rounding per auction";
+    ? "A sale never goes below the limit (floors round up)."
+    : "A sale never goes below the limit, less at most 1 wei of CCA rounding per auction.";
+
+/** The rounding statement in full, said once (Proof page), with the README's condition. */
+export const roundingDetail = (d: Pick<PlanData, "rounding" | "sales" | "testnet" | "source"> | null | undefined) =>
+  d?.rounding === "up"
+    ? `This plan's contract converts each auction floor to the CCA's units rounding up and raises it by one part per million, over the CCA's own 1-wei rounding, so in the fork tests proceeds cover tokens sold times the limit to the wei. That holds for auctions that raise a few million wei or more${d.testnet && !d.sales.some((s) => s.kind === "auction") ? ", and this plan has not run an auction on chain yet" : ""}.`
+    : "This plan's contract let the CCA's rounding sweep each auction up to 1 wei under the limit; the contract deployed after it rounds the floor up and adds a one-per-million margin.";
+
+/** How long a tranche may sit past its time before the page says the agent is late: the desk opens its book before
+ *  the tranche time, so a sale normally lands within minutes of it. */
+export const DUE_GRACE_SEC = 15 * 60;
+/** The next-tranche figure. Past the grace, a live read says how long the tranche has been due and that the agent (a
+ *  process on the team's laptop) has not sold it yet; a saved read does not, since the tranche may have sold since. */
+export function nextWords(d: PlanData, now: number, short = false) {
+  if (finished(d)) return "done";
+  const due = d.nextAt - now;
+  if (due > 0) return null; // the caller shows its countdown
+  // only a recent live read: one kept through a failed refresh, or in a background tab, may predate the sale
+  const late = -due > DUE_GRACE_SEC && d.source === "live" && d.testnet && !d.fork && now - d.now < 5 * 60;
+  if (!late) return short ? "due" : "due now";
+  const h = Math.floor(-due / 3600), m = Math.floor((-due % 3600) / 60);
+  const since = h ? `${h}h ${m}m` : `${m}m`;
+  return short ? `due since ${since}` : `due since ${since}, waiting for the agent (runs on the team's laptop)`;
+}
 
 /** The plan has nothing left to sell: by its token budget where the contract keeps one, else by its tranche count. */
 export const finished = (d: Pick<PlanData, "remaining" | "sold" | "tranches">) => (d.remaining !== undefined ? BigInt(d.remaining) === 0n : d.sold >= d.tranches);

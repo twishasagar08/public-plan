@@ -165,3 +165,30 @@
   .change .proposed .cmp th, .change .proposed .cmp td { white-space: normal; padding-right: 6px; overflow-wrap: anywhere; }
   .change .proposed .cmp tbody th { width: 26%; }
 }
+/* the model against the fixed rules */
+.mvr { margin-bottom: 80px; }
+.mvr-wrap { overflow-x: auto; margin-bottom: 14px; }
+.mvr table { width: 100%; border-collapse: collapse; font-size: 0.9rem; min-width: 760px; }
+.mvr th { text-align: left; font: 600 0.68rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); padding: 0 12px 10px 0; }
+.mvr td { padding: 11px 12px 11px 0; border-top: 1px solid var(--line); vertical-align: top; line-height: 1.45; }
+.mvr td.t { white-space: nowrap; font-weight: 600; }
+.mvr td.mint { color: var(--mint); white-space: nowrap; }
+.mvr td.v { max-width: 34ch; }
+.mvr td.v.good { color: var(--mint); } .mvr td.v.bad { color: var(--pink); } .mvr td.v.same { color: var(--brass); } .mvr td.v.none { color: var(--dim); }
+.mvr .small { font-size: 0.86rem; margin: 0; }
+/* a disclosure under a verdict */
+.book .care { margin: 12px 0 0; padding: 10px 12px; border-left: 3px solid var(--pink); background: rgba(255, 63, 164, 0.06); font-size: 0.88rem; line-height: 1.5; color: #e7d6e0; }
+.book .care a { color: var(--brass); }
+.ledger td:last-child, .ledger th:last-child { min-width: 8.5em; }
+@media (max-width: 700px) {
+  .mvr table { min-width: 0; }
+  .mvr thead { display: none; }
+  .mvr table, .mvr tbody, .mvr tr, .mvr td { display: block; }
+  .mvr tr { padding: 12px 0; border-top: 1px solid var(--line); }
+  .mvr td { border: 0; padding: 3px 0; display: grid; grid-template-columns: 9.5em 1fr; gap: 10px; }
+  .mvr td.t { display: block; padding-bottom: 6px; }
+  .mvr td[data-k]::before { content: attr(data-k); font: 600 0.64rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); padding-top: 3px; }
+  .mvr td.v { max-width: none; }
+  .mvr td.mint { white-space: normal; }
+}
+.stats b.late { font-size: 1.4rem; line-height: 1.25; }

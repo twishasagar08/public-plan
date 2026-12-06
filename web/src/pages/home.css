@@ -70,3 +70,5 @@
   .sched-key .next::before { background: transparent; box-shadow: inset 0 0 0 1px var(--brass); }
 }
 .run-src { margin: -12px 0 28px; }
+.console .row.late span { color: var(--brass); font-size: 0.78rem; }
+.console b.late { font-size: 0.95em; text-align: right; }

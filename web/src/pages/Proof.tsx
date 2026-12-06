@@ -3,7 +3,7 @@ import gsap from "gsap";
 import { Unlock } from "../components/motion";
 import { short, when } from "../lib/format";
 import RunSwitch from "../components/RunSwitch";
-import { explorer, limitWords, type PlanData } from "../lib/planData";
+import { explorer, roundingDetail, type PlanData } from "../lib/planData";
 import { getTestnet, usePlan, type Testnet } from "../lib/usePlan";
 import "./proof.css";
 
@@ -53,7 +53,7 @@ const TESTS: [string, string, number | null][] = [
   ["test_withdrawReachesWethOnly", "the withdraw call reaches WETH only, and only the owner may ask for it", 96472],
 ];
 const SPONSORS = (d: PlanData | null) => [
-  ["Uniswap", `Every tranche is sold on Uniswap: SwapRouter02 for one swap, or a Continuous Clearing Auction from the CCA factory with a floor the agent sets from the public book: ${limitWords(d)}. The contract builds the swap itself, paid straight to the account. The agent also shows the model the Uniswap Trading API's price impact; the checks in code use on-chain quotes.`],
+  ["Uniswap", `Every tranche is sold on Uniswap: SwapRouter02 for one swap, or a Continuous Clearing Auction from the CCA factory with a floor the agent sets from the public book. ${roundingDetail(d)} The contract builds the swap itself, paid straight to the account. The agent also shows the model the Uniswap Trading API's price impact; the checks in code use on-chain quotes.`],
   ["Bloxchain", "The tokens sit in a Bloxchain BasicAccount. Role-based access gives the agent one permission, the plan contract is the only broadcaster, and the account's timelock is the public cooling-off for any change."],
 ];
 
