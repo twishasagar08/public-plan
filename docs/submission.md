@@ -46,13 +46,15 @@ Fund 0x1d4a…0673 "credible" (as tranches 1 and 2's do), though the founder fun
 process started before commit 362abd1, when the check missed plain ETH sends. From tranche 4 the desk reads them through
 Blockscout and flags all three demo buyers as founder-funded:
 https://sepolia.basescan.org/tx/0x74928b044dad34b71eb9916afb942da58e038ded4d7193b39d67e0de7e56ea61
-The live plan's agent has chosen swaps so far, because no verified buyer posted enough for an auction to beat the swap.
+The live plan's agent chose swaps for tranches 1-3 and Uniswap CCAs for tranches 4-6 (floors 1.20x, 1.20x, 1.27x the limit).
+Every CCA bidder was a team or team-linked wallet that the buyer check mislabelled credible; the current desk lists them
+as the founder's side and would have swapped all three.
 The current contract's CCA path ran on chain in the operator-run side demo below. The full account of every run is in docs/runs.md.
 
 Side demo (operator-run, on a separate Bloxchain account with fresh keys, not the live plan): an agent-filed transfer
 was held by the timelock, the reviewer's direct early approval was refused on chain (BeforeReleaseTime), and the
-reviewer's signed meta-approval settled it. Bloxchain's meta-transaction path skips the release time by design, so this
-is a reviewer sign-off, not a completed 1-day wait. On the same account a plan from the current PublicPlan.sol sold
+reviewer's signed meta-approval settled it early. Bloxchain's meta-transaction path skips the release time by design, so
+this is not a completed 1-day wait, and the held operation was a token transfer with no payment. On the same account a plan from the current PublicPlan.sol sold
 tranche 1 through a Uniswap CCA auction (floor 1.06x the limit), which the team's own bidder wallet bid into; it settled with 0.0006 ETH raised and
 6,686 tokens sold, above tokens sold x limit, and the unsold 3,314 went back to the account. Every transaction is in deployments/base-sepolia-side.links.md.
 
@@ -60,7 +62,9 @@ Side demo 2 (a second side account, not the live plan): the model (OpenAI gpt-5.
 to a named buyer, the team's own bidder wallet. Both times a fixed sensitive-sale rule in code held the sale: the tranche
 was above 1% of the pool's depth, or the price within 5% of the limit. The side agent key filed each transfer through
 executeWithTimeLock and wrote the model's reason on chain. Case A: the reviewer's direct early approval was refused
-(BeforeReleaseTime), then its meta-approval settled the transfer, skipping the release time by design.
+(BeforeReleaseTime), then its meta-approval settled the transfer early, skipping the release time by design; with no
+payment leg, its 15,000 tokens left the account for nothing, so it is not evidence of review. The review evidence is
+the cancels (cases B and C).
 https://sepolia.basescan.org/tx/0xa443e277e2764aebdc16469d5d74c3fca7952f4f4f6cfa3cbd3742ab5c59baab
 Case B: the reviewer cancelled during the hold (a cancel right the founder granted in one role batch), and the tokens
 stayed in the account.
@@ -104,9 +108,9 @@ txId 5, at 6 Dec 18:50:11 UTC; the approve leg is fork-tested in test_ownerWithd
 test_planChangeWaitsForCoolingOff, and both
 pending approvals succeed as eth_calls with the block time set past the release, simulated at 6 Dec 02:14 UTC, not
 executed); the live plan's sales still go straight through its plan (the sensitive-sale hold runs on side account 2
-only, where the reviewer approved one model-decided sale and cancelled another during its hold); there is no emergency stop: a stolen agent key could sell the remaining tranches at or above the
-limit, about one every 2 hours, until a plan change lands after the 1-day timelock, with proceeds still going to the
-account (planned: a one-way halt() for the owner or recovery key, checked before each tranche transfer); the agent runs
+only, where the reviewer cancelled two model-decided sales during their hold; a third was settled early by a meta-approval,
+and as a token transfer with no payment it gave 15,000 tokens away); the live plan has no emergency stop (it has sold
+out, 6 of 6); halt() is in the current source and was proven in side demo 3; the agent runs
 on the team's laptop, with no hosted runner, so two runners never share one key.
 
 **How it's made:**
