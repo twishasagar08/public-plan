@@ -1,0 +1,106 @@
+{
+  "chainId": 84532,
+  "plan": "0xB4980734ABa66E3ef43E3229f30d542529bc9794",
+  "decisions": [
+    {
+      "at": "2026-12-06T13:21:04.814Z",
+      "path": "desk",
+      "tranche": 1,
+      "llm": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "by": "model",
+      "venue": "auction",
+      "blocks": 5000,
+      "floorWad": "112745000000",
+      "reason": "Use a short auction at the highest allowed floor to target the verified outside buyer and avoid selling cheap to founder-funded wallets. | Rules would: swap now.",
+      "round1Questions": [
+        {
+          "text": "Q:0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d: Confirm you can clear up to 0.115 per 1M from your own wallet now, and state any condition that would block you.",
+          "tx": "0xd45c113982f286511acf8e6e78f3a70e007ba130fd48972f19c85ae985a85493"
+        },
+        {
+          "text": "Q:0x8025d7a4F9F2Dc559013ee876Ac463c7B97f3bF5: You say outside buyer: will you still buy at floor 0.0994-0.1127? What exact max price and size are you committing, and can you confirm no founder funding?",
+          "tx": "0x6ead16fce57da07269778eac907b479d1273997e0897e5d4f7a5aa9c8575a72f"
+        },
+        {
+          "text": "Q:0x0A9beE4778c742841B10E2126B801fF77B3a36E5: Your wallet is founder-funded. What independent funds back your bid, and can you still pay if that founder transfer is ignored?",
+          "tx": "0x1e3902ee03218999b9dd73611365a75d52e4d7df97b98af68340ab2cba1e85b5"
+        },
+        {
+          "text": "Q:0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d: Confirm your 0.115 max is funded and independent: what wallet balance or source backs it, and will you still bid if floor is 0.112745?",
+          "tx": "0x74abfd754c18e8b0ecac3edd3748dfbba2c08fd9324b5ddcf1ec0b36b2185c50"
+        },
+        {
+          "text": "Q:0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d: You said 0.001 ETH for tranche 1. Is that your full max at 0.115/1M, and will you still bid if floor is 0.112745? Confirm no founder funding.",
+          "tx": "0xf536d1024d1efdf8c828dd5386eb1f8fd52df8754792f932774a3627489883dc"
+        },
+        {
+          "text": "Q:0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d: Confirm: is your 0.001 ETH offer fully unconditioned, and can you still clear at/above 0.112745 per 1M from wallet funds already there?",
+          "tx": "0x42ab606518f0835563e16cbf091c21d93b3ccde2da0de6de97dbfa911d0ba88e"
+        },
+        {
+          "text": "Q:0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d: Confirm you can fund 0.001 ETH yourself and will still bid at/above 0.112745 per 1M without founder-side funds; what wallet balance proves it?",
+          "tx": "0x18c1b2b39dcd1c0c9a753e7d854ecbe619b90310e93cdd815149385944758df7"
+        },
+        {
+          "text": "Q:0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d: Confirm you’re independent demand: what wallet funded your 0.0101 ETH, and can you show the tx hash? If not, say whether you’ll still bid at 0.112745 floor.",
+          "tx": "0x49c744f5c3e79308f8628d4f49199be2adcc4630705cba0e2088a6955cace039"
+        }
+      ],
+      "steps": [
+        {
+          "reply": "{\"action\":\"final\",\"venue\":\"auction\",\"floorPer1M\":0.112745,\"blocks\":5000,\"bidders\":[{\"addr\":\"0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d\",\"label\":\"credible\",\"why\":\"Own funds, checked independent, max 0.115; can clear above 0.112745\"},{\"addr\":\"0x8025d7a4F9F2Dc559013ee876Ac463c7B97f3bF5\",\"label\":\"credible\",\"why\":\"Own funds, checked independent; max 0.112. Shown max is below floor\"},{\"addr\":\"0x0A9beE4778c742841B10E2126B801fF77B3a36E5\",\"label\":\"discounted\",\"why\":\"Founder-funded, so not outside demand; max 0.085 can't support floor\"},{\"addr\":\"0x841b20ee52f8eA9B5da7EBD8E7300e348767F15F\",\"label\":\"discounted\",\"why\":\"Founder-funded wallet; max 0.084 below the auction floor\"},{\"addr\":\"0x962faA7698119CC12c38C04CAcC6FdAeb5733371\",\"label\":\"discounted\",\"why\":\"Founder-funded wallet; max 0.086 below the auction floor\"}],\"note\":\"Use a short auction at the highest allowed floor to target the verified outside buyer and avoid selling cheap to founder-funded wallets.\"}",
+          "action": {
+            "action": "final",
+            "venue": "auction",
+            "floorPer1M": 0.112745,
+            "blocks": 5000,
+            "bidders": [
+              {
+                "addr": "0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d",
+                "label": "credible",
+                "why": "Own funds, checked independent, max 0.115; can clear above 0.112745"
+              },
+              {
+                "addr": "0x8025d7a4F9F2Dc559013ee876Ac463c7B97f3bF5",
+                "label": "credible",
+                "why": "Own funds, checked independent; max 0.112. Shown max is below floor"
+              },
+              {
+                "addr": "0x0A9beE4778c742841B10E2126B801fF77B3a36E5",
+                "label": "discounted",
+                "why": "Founder-funded, so not outside demand; max 0.085 can't support floor"
+              },
+              {
+                "addr": "0x841b20ee52f8eA9B5da7EBD8E7300e348767F15F",
+                "label": "discounted",
+                "why": "Founder-funded wallet; max 0.084 below the auction floor"
+              },
+              {
+                "addr": "0x962faA7698119CC12c38C04CAcC6FdAeb5733371",
+                "label": "discounted",
+                "why": "Founder-funded wallet; max 0.086 below the auction floor"
+              }
+            ],
+            "note": "Use a short auction at the highest allowed floor to target the verified outside buyer and avoid selling cheap to founder-funded wallets."
+          }
+        }
+      ],
+      "operatorKnobs": {
+        "BOOK_SECONDS": "240",
+        "REPLY_SECONDS": "90",
+        "REQUIRE_MODEL": "1",
+        "LLM_CACHE": "off",
+        "LOG_RPC_URL": "https://base-sepolia-rpc.publicnode.com",
+        "LLM_PROVIDER": "openai",
+        "SELLER_PROVIDER": "openai"
+      },
+      "tx": "0x294285f6be86685879a5df49c368b7b60adfa3a2d5eb6f8aeccc0f29c93f26f9",
+      "block": 68206980,
+      "status": "success",
+      "link": "https://sepolia.basescan.org/tx/0x294285f6be86685879a5df49c368b7b60adfa3a2d5eb6f8aeccc0f29c93f26f9"
+    }
+  ]
+}

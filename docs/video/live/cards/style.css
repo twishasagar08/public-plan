@@ -1,0 +1,15 @@
+html,body{margin:0;width:1920px;height:1080px;background:#f3efe4;color:#1b1a17;font-family:Georgia,'New York',serif}
+body{background-image:linear-gradient(#e7e1d2 1px,transparent 1px);background-size:100% 46px}
+.sheet{position:absolute;left:150px;right:150px;top:90px;bottom:90px;background:#fbf8f0;border:1.5px solid #1b1a17;box-shadow:12px 12px 0 #e0218a;padding:60px 80px}
+.form{font:15px/1 'Courier New',monospace;letter-spacing:.06em;color:#5a554b;display:flex;justify-content:space-between;border-bottom:1px solid #1b1a17;padding-bottom:14px}
+h1{font-weight:normal;font-size:64px;margin:34px 0 8px}
+h2{font-weight:normal;font-style:italic;font-size:28px;color:#5a554b;margin:0 0 30px}
+table{border-collapse:collapse;width:100%;font-size:26px}
+td{border-bottom:1px solid #cfc7b4;padding:13px 4px}
+td:first-child{color:#5a554b;width:36%}
+code{font:24px 'Courier New',monospace}
+.stamp{position:absolute;right:80px;top:150px;transform:rotate(-8deg);border:4px double #e0218a;color:#e0218a;font:700 30px/1.2 Georgia,serif;padding:14px 22px;text-align:center;letter-spacing:.04em}
+.big{font-size:120px;margin:120px 0 10px}
+.lead{font-size:40px;font-style:italic;color:#3b372f;margin-bottom:70px}
+.links{font:30px/1.8 'Courier New',monospace}
+.note{position:absolute;left:80px;bottom:50px;font-style:italic;font-size:20px;color:#5a554b}

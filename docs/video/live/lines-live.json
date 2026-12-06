@@ -1,47 +1,55 @@
 [
  [
-  "Hook",
-  "This is our seller agent deciding, live on Base Sepolia, how to sell a founder's tokens: {VENUE}, and its reason is written on chain for every holder to read."
+  "Cold open",
+  "A wallet signs an offer to buy a founder's tokens, live on Base Sepolia. It's one of two faucet-funded wallets with no on-chain link to the team, and a teammate signs for them in this demo."
+ ],
+ [
+  "Plan card",
+  "The founder filed this sale plan on chain in advance: three tranches of one thousand tokens, at least one hundred and fifty seconds apart, never below the limit price, with an emergency stop."
  ],
  [
   "Problem",
-  "When insiders sell, holders find out from the chart. Public Plan is the ten b five one plan for crypto: the founder commits to the sale in advance, and a contract holds them to it."
+  "That's Public Plan, the ten b five one plan for crypto. Holders shouldn't learn about insider selling from the chart. The contract holds the founder to the plan, and an agent runs each sale in public."
  ],
  [
   "Fixed plan",
-  "Here is the founder's plan, read straight from the chain: three tranches of one thousand tokens, one every one hundred and fifty seconds, never below the limit price. The agent can't change any of it."
+  "Our seller agent reads those terms straight from the chain. It chooses how to sell, but it can't change any of them."
  ],
  [
   "Book opens",
-  "When a tranche comes due, the agent opens a public order book on the plan contract. That open is a real transaction."
+  "When a tranche is due, the agent opens a public order book on the plan contract. That open is a real transaction."
  ],
  [
-  "Outside wallets",
-  "Two outside buyers, each signing from their own wallet, post real offers on the plan: how much eth they commit and the most they'll pay."
+  "Offers",
+  "The two faucet wallets post offers: zero point zero zero one eth each, at up to zero point one one five and zero point one one two eth per million tokens."
  ],
  [
   "Team wallets",
-  "Our own team test wallets bid too, and every post says so."
+  "Three of our own team test wallets offer too, lower, and every one of their posts says it's a team wallet."
  ],
  [
   "Questions",
-  "The desk asks its questions in public, on the same book, where anyone can check the answers."
+  "The desk questions the book in public. It asked eight questions, six of them to one wallet, more than its one-per-poster instruction allows. The only answer came after the decision."
  ],
  [
   "Labels",
-  "Then it reads every wallet on chain: what it holds, and who funded it. The outside buyers hold what they offer and have no founder link, so they count. The team wallets trace back to us, so they can't lift the price."
+  "Then it reads every wallet on chain. The faucet wallets hold what they offer and no founder money reached them: credible. All three team wallets were funded by the founder or the team account: discounted, so they can't move the price."
  ],
  [
   "Decision",
-  "The model picks the venue. The plan's code bounds it: no floor under the limit, nothing a founder-funded wallet could justify."
+  "The model chose a five thousand block auction with a floor of zero point one one three, one point four two times the limit and thirteen percent above what a swap would net. The fixed rules would have swapped."
  ],
  [
   "Sale",
-  "And here is the sale on Blockscout: the plan contract sells the tranche itself, with the agent's reason in the event."
+  "Here's the sale on Blockscout: the plan contract itself moved the tranche into a Uniswap continuous clearing auction."
  ],
  [
   "Bids",
-  "The outside buyers bid in the Uniswap continuous clearing auction, on chain, like anyone else."
+  "Both faucet wallets bid in it, zero point zero zero one eth each, one tick and two ticks over the floor."
+ ],
+ [
+  "Settled",
+  "When the auction ended, the agent settled it by itself, after the halt, as the contract allows: all one thousand tokens sold for zero point zero zero zero one one five eth, fifteen percent more than the swap would have netted."
  ],
  [
   "Halt",
@@ -49,18 +57,18 @@
  ],
  [
   "Refused",
-  "The next tranche, signed by the agent's own key, is refused by the contract: plan halted. No key, no model and no operator can sell past it."
+  "The agent's next tranche fails before it can even be sent. Pushed through anyway with the agent's valid signature, the contract reverts: halted. No key, no model and no operator can sell past it."
  ],
  [
   "History",
-  "This isn't a one-off. Our earlier live plan sold all six of its tranches through the same agent, with team test wallets labelled as team."
+  "Our earlier live plan sold all six of its tranches through the same agent code, with team wallets labelled as team."
  ],
  [
   "V4 hook",
-  "And a Uniswap v four hook makes the pool itself refuse the insider's off-plan sells."
+  "And a Uniswap v four hook makes the pool itself refuse any insider sale that breaks the plan."
  ],
  [
   "Close",
-  "Public Plan: insiders sell on a schedule everyone can see, and the chain keeps them to it."
+  "Public Plan: insiders sell on a schedule everyone can see, and the chain holds them to it."
  ]
 ]

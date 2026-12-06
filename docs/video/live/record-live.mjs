@@ -18,8 +18,8 @@ addEventListener('DOMContentLoaded', () => {
     // the site draws its own cursor; we only add the fork label, on every page that shows run data
     const b = document.createElement('div');
     b.id = '__fork';
-    b.textContent = 'LIVE · Base Sepolia testnet · 6 Dec 2026';
-    b.style.cssText = 'position:fixed;left:22px;bottom:18px;z-index:2147483646;pointer-events:none;background:rgba(8,9,12,.88);border:1px solid rgba(245,194,107,.55);color:#f5c26b;font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;padding:8px 11px;border-radius:4px';
+    b.textContent = 'Live on Base Sepolia testnet, 6 Dec 2026';
+    b.style.cssText = 'position:fixed;right:22px;top:14px;z-index:2147483646;pointer-events:none;background:#f3efe4;border:1px solid #1b1a17;color:#1b1a17;font:500 14px/1 Georgia,serif;padding:7px 12px;border-radius:0;box-shadow:3px 3px 0 #e0218a';
     document.documentElement.appendChild(b);
     if (!location.hostname.includes('blockscout')) return; // the site draws its own cursor; Blockscout gets ours
   }
@@ -186,12 +186,12 @@ async function pageTo(page, loc, at = 110) {
   }
 }
 // the fork label, re-added if a page lost it while in the background
-const BADGE = 'LIVE · Base Sepolia testnet · 6 Dec 2026';
+const BADGE = 'Live on Base Sepolia testnet, 6 Dec 2026';
 async function badge(page) {
   const added = await page.evaluate((txt) => {
     if (!location.protocol.startsWith('http') || location.hostname === 'github.com' || document.getElementById('__fork')) return false;
     const b = document.createElement('div'); b.id = '__fork'; b.textContent = txt;
-    b.style.cssText = 'position:fixed;left:22px;bottom:18px;z-index:2147483646;pointer-events:none;background:rgba(8,9,12,.88);border:1px solid rgba(245,194,107,.55);color:#f5c26b;font:600 12px/1 ui-monospace,Menlo,monospace;letter-spacing:.08em;text-transform:uppercase;padding:8px 11px;border-radius:4px';
+    b.style.cssText = 'position:fixed;right:22px;top:14px;z-index:2147483646;pointer-events:none;background:#f3efe4;border:1px solid #1b1a17;color:#1b1a17;font:500 14px/1 Georgia,serif;padding:7px 12px;border-radius:0;box-shadow:3px 3px 0 #e0218a';
     document.documentElement.appendChild(b);
     return true;
   }, BADGE);
@@ -241,7 +241,7 @@ Object.assign(facts, { plan: dep.plan, sale: SALE, saleLabel: txs.agentAuction1 
 // Blockscout: open a page, drop the sponsored slots, wait for its text
 async function scout(path, waitText) {
   const page = await ctx.newPage();
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.emulateMedia({ colorScheme: 'light' });
   for (let k = 0; ; k++) {
     try { await page.goto(BS + path, { waitUntil: 'domcontentloaded', timeout: 60000 }); break; }
     catch (e) { if (k >= 6) throw e; console.log('  retry', path, String(e).split('\n')[0]); await sleep(4000); }
@@ -265,83 +265,76 @@ async function scout(path, waitText) {
 const ended = (t) => t.waitForFunction(() => window.__ended === true, null, { timeout: 180000 });
 async function playAll(file) { const t = await termPage(file); return t; }
 
-// ───────── hook: the agent's own decision, on the live terminal ─────────
-const seller = await termPage('seller.html');
-await seller.evaluate(() => window.__play());
-await marker(seller, 0); await seller.evaluate(() => window.__resume()); await marker(seller, 1); // fast-forward to the decision for the hook (frames before the capture are not kept)
-await seller.evaluate(() => window.__resume()); await marker(seller, 2);
-let cdp = await capture(seller);
-await cue('Hook');
-await zoom(seller, '#p', await rows(seller, 'tranche 1: (auction|swap|wait)', 1), 1.9, 1200);
-facts.decisionLine = await seller.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent).filter((t) => /tranche 1: (auction|swap|wait)/.test(t)).join(' | '));
-await settle();
+// Public Plan look: hard cuts only, no camera zooms; key terminal rows get an ink-on-paper highlight instead.
+const mark = (t, re) => t.evaluate((re) => {
+  for (const r of document.querySelectorAll('.ap-line')) if (new RegExp(re).test(r.textContent)) { r.style.background = 'rgba(224,33,138,.16)'; r.style.boxShadow = 'inset 4px 0 0 #e0218a'; }
+}, re);
+const playTo = async (t, k) => { if (k === 0) await t.evaluate(() => window.__play()); else await t.evaluate(() => window.__resume()); await marker(t, k); };
+async function playEnd(file) { const t = await termPage(file); await t.evaluate(() => window.__play()); return t; }
 
-// ───────── the problem and the idea: the site ─────────
-let page = await hop(cdp, () => open('/'));
-cdp = await capture(page);
+// ───────── cold open + plan card: covered by the signing clip and the filed-plan card in the edit ─────────
+let page = await open('/');
+let cdp = await capture(page);
 await jump(page, 760, 470);
+await cue('Cold open');
+await settle();
+await cue('Plan card');
+await settle();
 await cue('Problem');
 await move(page, 700, 470); await sleep(2500);
 await flick(page, 900, 2200); await sleep(800);
 await settle();
 
-// ───────── the founder's fixed plan: status, from the chain, at the start of the run ─────────
-const s2 = await hop(cdp, async () => { const t = await termPage('seller.html'); await t.evaluate(() => window.__play()); await marker(t, 0); return t; });
-cdp = await capture(s2);
+// ───────── the agent's terminal: terms read from the chain, then OPEN ─────────
+const seller = await hop(cdp, async () => { const t = await termPage('seller.html'); await playTo(t, 0); return t; });
+cdp = await capture(seller);
 await cue('Fixed plan');
-await zoom(s2, '#p', await rows(s2, '^# plan', 3), 1.8, 1100);
-facts.statusRows = await s2.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean).slice(0, 6));
+await mark(seller, '^# plan|sale\\(s\\) of 3|next tranche');
+facts.statusRows = await seller.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean).slice(0, 6));
 await settle();
-
-// ───────── the agent opens the book (on chain) ─────────
-await s2.evaluate(() => window.__resume()); await marker(s2, 1);
-await unzoom(s2, '#p', 500);
+await playTo(seller, 1);
 await cue('Book opens');
-await zoom(s2, '#p', await rows(s2, 'opened the book for tranche 1', 0), 1.9, 1000);
+await mark(seller, 'opened the book for tranche 1');
 await settle();
 
-// ───────── the public book on Blockscout: OPEN, the outside buyers' offers ─────────
+// ───────── the book on Blockscout ─────────
 const logs = await hop(cdp, () => scout(`/address/${dep.plan}?tab=logs`, /Posted|TrancheSwapped|TrancheAuctioned/));
 cdp = await capture(logs);
 await jump(logs, 900, 500);
-await cue('Outside wallets');
+await cue('Offers');
 const friend = logs.getByText(/0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d|0x8025d7a4F9F2Dc559013ee876Ac463c7B97f3bF5/i).first();
 if (await friend.count()) { await pageTo(logs, friend, 260); await to(logs, friend, 0.3); await sleep(1500); }
-else { console.log('  WARNING: no friend address visible on the logs tab'); await flick(logs, 600, 1200); }
+else { console.log('  WARNING: no faucet wallet address visible on the logs tab'); await flick(logs, 600, 1200); }
 facts.logsText = (await text(logs.locator('main'))).slice(0, 3000);
 await settle();
 
-// ───────── team wallets, labelled ─────────
-const team = await hop(cdp, async () => { const t = await termPage('team.html'); await t.evaluate(() => window.__play()); return t; });
+// ───────── team wallets, the questions, the labels ─────────
+const team = await hop(cdp, () => playEnd('team.html'));
 cdp = await capture(team);
 await cue('Team wallets');
-await ended(team);
-await zoom(team, '#p', await rows(team, 'OFFER|posted for tranche', 2), 1.6, 1000);
+await ended(team); await mark(team, 'posted for tranche');
 await settle();
 
-// ───────── the desk reads every wallet on chain and asks in public ─────────
-const book = await hop(cdp, async () => { const t = await termPage('book.html'); await t.evaluate(() => window.__play()); return t; });
+const book = await hop(cdp, () => playEnd('book.html'));
 cdp = await capture(book);
 await cue('Questions');
-await ended(book);
-const q = await rows(book, '^SELLER .*Q:', 1);
-if (q) await zoom(book, '#p', q, 1.7, 1000);
+await ended(book); await mark(book, 'Q:');
 facts.bookRows = await book.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean));
 await settle();
 
-const desk = await hop(cdp, async () => { const t = await termPage('desk.html'); await t.evaluate(() => window.__play()); return t; });
+const desk = await hop(cdp, () => playEnd('desk.html'));
 cdp = await capture(desk);
 await cue('Labels');
-await ended(desk);
-await zoom(desk, '#p', await rows(desk, '^Outside-A', 1), 1.7, 1000); await sleep(2600);
-await zoom(desk, '#p', await rows(desk, '^Team-2', 1), 1.7, 900);
+await ended(desk); await mark(desk, 'CREDIBLE|DISCOUNTED');
 facts.deskRows = await desk.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent.trim()).filter(Boolean));
 await settle();
 
-// ───────── the venue and its reason, on chain ─────────
-await hop(cdp, async () => { await front(desk); await zoom(desk, '#p', await rows(desk, '^DECISION', 1), 1.7, 10); });
-cdp = await capture(desk);
+// ───────── the decision, in the agent's own terminal ─────────
+await hop(cdp, async () => { await front(seller); await playTo(seller, 2); });
+cdp = await capture(seller);
 await cue('Decision');
+await mark(seller, 'tranche 1: (auction|swap|wait)|success in tx');
+facts.decisionLine = await seller.evaluate(() => [...document.querySelectorAll('.ap-line')].map((r) => r.textContent).filter((t) => /tranche 1: (auction|swap|wait)/.test(t)).join(' | '));
 await settle();
 
 const sale = await hop(cdp, () => scout(`/tx/${SALE}`, /called sellBy/));
@@ -365,13 +358,24 @@ if (AUCTION) {
   facts.auctionText = (await text(au.locator('main'))).slice(0, 2500);
   await settle();
 }
+if (txs.settle1 || process.env.SETTLE_TX) {
+  const st = await hop(cdp, () => scout(`/tx/${process.env.SETTLE_TX ?? txs.settle1}`, /settle/i));
+  cdp = await capture(st);
+  await jump(st, 900, 450);
+  await cue('Settled');
+  const tt = st.getByText(/Tokens transferred|Internal txns/).first();
+  if (await tt.count()) { await to(st, tt, 0.4); }
+  await sleep(1500);
+  facts.settleText = (await text(st.locator('main'))).slice(0, 2500);
+  await settle();
+}
 
 // ───────── the founder's emergency stop ─────────
-const halt = await hop(cdp, () => scout(`/tx/${txs.ownerHalt}`, 'halt'));
+const halt = await hop(cdp, () => scout(`/tx/${txs.ownerHalt}`, /called halt/));
 cdp = await capture(halt);
 await jump(halt, 900, 450);
 await cue('Halt');
-await to(halt, halt.getByText(/called halt|halt/).first(), 0.5); await sleep(1500);
+await to(halt, halt.getByText(/called halt/).first(), 0.5); await sleep(1500);
 await settle();
 
 const ref = await hop(cdp, () => scout(`/tx/${txs['REFUSED:agentAfterHalt']}`, 'Show revert reason'));
@@ -384,14 +388,13 @@ const reason = ref.getByText(/halted/).first();
 if (await reason.count()) { await to(ref, reason, 0.3); facts.revertText = await text(reason); }
 await settle();
 
-// ───────── the live plan's history and the v4 hook (the site) ─────────
+// ───────── the earlier live plan and the v4 hook (the site) ─────────
 const plan = await hop(cdp, () => open('/plan'));
 cdp = await capture(plan);
 await jump(plan, 900, 560);
 await cue('History');
 facts.planStats = await text(plan.locator('.stats')).catch(() => null);
 await move(plan, 640, 420); await sleep(2000);
-await flick(plan, 700, 1800);
 await settle();
 
 const proof = await hop(cdp, async () => { const p = await open('/proof'); await p.evaluate(() => document.getElementById('v4-hook')?.scrollIntoView({ block: 'start' })); await sleep(1500); return p; });
@@ -401,15 +404,9 @@ await cue('V4 hook');
 facts.v4Panel = await text(proof.locator('#v4-hook')).catch(() => null);
 await move(proof, 640, 360); await sleep(1500);
 await settle();
-
-// ───────── close ─────────
-await hop(cdp, async () => { await front(page); await page.evaluate(() => window.scrollTo(0, 0)); await sleep(2000); });
-cdp = await capture(page);
-await jump(page, 980, 560);
-await cue('Close');
-await move(page, 520, 470); await sleep(3000);
+await cue('Close'); // covered by the closing card in the edit
 await settle();
-await sleep(1500);
+await sleep(1000);
 await cdp.send('Page.stopScreencast');
 frames.push([frames.at(-1)[0], Date.now()]);
 

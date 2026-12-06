@@ -13,7 +13,7 @@ export PATH=$HOME/.nvm/versions/node/v22.23.5/bin:$HOME/.foundry/bin:$PATH
 set -a; . ~/projects/.cache/test-accounts.env; . ~/projects/.cache/keys/pp-side.env; set +a
 export DEPLOY_NAME=base-sepolia-demo RPC_URL=https://sepolia.base.org LOG_RPC_URL=https://base-sepolia-rpc.publicnode.com BIDDER_WHO="a team test wallet"
 P=$(python3 -c "import json;print(json.load(open('$ROOT/deployments/base-sepolia-demo.json'))['plan'])")
-NAMES="0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d=Outside-A,0x8025d7a4F9F2Dc559013ee876Ac463c7B97f3bF5=Outside-B,$TEST_ACCOUNT_2_ADDRESS=Team-2,$TEST_ACCOUNT_3_ADDRESS=Team-3,$TEST_ACCOUNT_4_ADDRESS=Team-4"
+NAMES="0x5A0C5fC0Ae8133496f6b1d2c2fd73F8B16F1415d=Faucet-A,0x8025d7a4F9F2Dc559013ee876Ac463c7B97f3bF5=Faucet-B,$TEST_ACCOUNT_2_ADDRESS=Team-2,$TEST_ACCOUNT_3_ADDRESS=Team-3,$TEST_ACCOUNT_4_ADDRESS=Team-4"
 c(){ print -P "%F{244}# $1%f"; }
 cd $A
 case $step in
