@@ -1,0 +1,95 @@
+{
+  "chainId": 84532,
+  "account": "0xAa9479EA87586D84EEF96f7e80b6baE9B043D5B6",
+  "decisions": [
+    {
+      "at": "2026-12-06T05:46:47.211Z",
+      "case": "A",
+      "model": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "decision": "sell",
+      "reason": "The buyer’s block offer is above the current spot price and above the founder’s minimum, so it secures a better outcome than waiting. Accepting it also avoids the price impact and uncertainty of selling the tranche through the pool.",
+      "sensitive": [
+        "the tranche is 1.50% of the pool's token depth, above the 1% the rule allows without review"
+      ],
+      "buyer": "0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822",
+      "amount": "15000000000000000000000",
+      "offerPer1M": 0.1,
+      "limitPer1M": 0.094620663197,
+      "spotPer1M": 0.099698509008,
+      "swapNetPer1M": 0.098230956052,
+      "depthShare": 0.015,
+      "thresholds": {
+        "depthPct": 1,
+        "marginPct": 5
+      },
+      "held": true,
+      "txId": "6",
+      "releaseTime": "1796622405",
+      "heldTx": "0xb5ffb779be9777e28ad1e7a13b08754daee7eea477645fbe05cb803f2d555460",
+      "heldBlock": 68070684,
+      "memoTx": "0x4a628b59ce452aeb55c891ad14625f81023288269aeab0005c301fc8f350e7ef",
+      "memo": "PUBLIC PLAN SIDE-2 HELD SALE A | account 0xAa9479EA87586D84EEF96f7e80b6baE9B043D5B6 txId 6 | model openai gpt-5.4-mini decided: sell 15,000 tokens to 0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822 at 0.1000 ETH per 1M | reason: The buyer’s block offer is above the current spot price and above the founder’s minimum, so it secures a better outcome than waiting. Accepting it also avoids the price impact and uncertainty of selling the tranche through the pool. | held by rule: the tranche is 1.50% of the pool's token depth, above the 1% the rule allows without review",
+      "prompt": "You sell tokens for a founder from a Bloxchain-governed account on Base Sepolia. You decide one thing: whether to accept a named buyer's block offer for this tranche now.\nFacts: tranche 15,000 tokens (the account holds 30,000). The Uniswap v3 pool holds 1,000,000 tokens.\nSpot 0.09970 ETH per 1M tokens. Selling the whole tranche by swap would net 0.09823 ETH per 1M (moves the price 1.47%).\nThe founder's limit price is 0.09462 ETH per 1M; nothing may sell below it.\nBuyer 0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822 offers 0.1000 ETH per 1M for the whole tranche (0.00150 ETH).\nOptions: \"sell\" delivers the tranche to that buyer at the offered price; \"wait\" declines for now.\nReply with JSON only: {\"decision\": \"sell\" or \"wait\", \"reason\": one or two plain present-tense sentences for token holders on the public page saying why; do not claim the sale already happened}.",
+      "reply": "{\"decision\":\"sell\",\"reason\":\"The buyer’s block offer is above the current spot price and above the founder’s minimum, so it secures a better outcome than waiting. Accepting it also avoids the price impact and uncertainty of selling the tranche through the pool.\"}",
+      "facts": {
+        "amount": "15000000000000000000000",
+        "accountBalance": "30000000000000000000000",
+        "poolDepth": "999999999999999999997171",
+        "spotWad": "99698509008",
+        "swapNetWad": "98230956052",
+        "impactBps": 147,
+        "limitWad": "94620663197",
+        "offerWad": "100000000000",
+        "buyer": "0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822"
+      }
+    },
+    {
+      "at": "2026-12-06T05:47:30.067Z",
+      "case": "B",
+      "model": {
+        "provider": "openai",
+        "model": "gpt-5.4-mini"
+      },
+      "decision": "sell",
+      "reason": "The offer is above the founder’s minimum price and is better than the expected net from selling the tranche into the pool right now. Accepting it locks in the sale price for token holders without pushing the market down.",
+      "sensitive": [
+        "the tranche is 1.20% of the pool's token depth, above the 1% the rule allows without review",
+        "the price is 4.63% above the limit, within the 5% margin the rule holds for review"
+      ],
+      "buyer": "0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822",
+      "amount": "12000000000000000000000",
+      "offerPer1M": 0.099,
+      "limitPer1M": 0.094620663197,
+      "spotPer1M": 0.099698807203,
+      "swapNetPer1M": 0.098521291271,
+      "depthShare": 0.012,
+      "thresholds": {
+        "depthPct": 1,
+        "marginPct": 5
+      },
+      "held": true,
+      "txId": "7",
+      "releaseTime": "1796622448",
+      "heldTx": "0x9680e2535cf6a14e84b25e5db86690ac948df2fa56618f3cdaaccfe0b9d63ca1",
+      "heldBlock": 68070898,
+      "memoTx": "0x026f99bddff2ad6eb50e0535e5ff5f86d380c93836650e68556001c5fae793b1",
+      "memo": "PUBLIC PLAN SIDE-2 HELD SALE B | account 0xAa9479EA87586D84EEF96f7e80b6baE9B043D5B6 txId 7 | model openai gpt-5.4-mini decided: sell 12,000 tokens to 0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822 at 0.09900 ETH per 1M | reason: The offer is above the founder’s minimum price and is better than the expected net from selling the tranche into the pool right now. Accepting it locks in the sale price for token holders without pushing the market down. | held by rule: the tranche is 1.20% of the pool's token depth, above the 1% the rule allows without review; the price is 4.63% above the limit, within the 5% margin the rule holds for review",
+      "prompt": "You sell tokens for a founder from a Bloxchain-governed account on Base Sepolia. You decide one thing: whether to accept a named buyer's block offer for this tranche now.\nFacts: tranche 12,000 tokens (the account holds 15,000). The Uniswap v3 pool holds 1,000,000 tokens.\nSpot 0.09970 ETH per 1M tokens. Selling the whole tranche by swap would net 0.09852 ETH per 1M (moves the price 1.18%).\nThe founder's limit price is 0.09462 ETH per 1M; nothing may sell below it.\nBuyer 0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822 offers 0.09900 ETH per 1M for the whole tranche (0.00119 ETH).\nOptions: \"sell\" delivers the tranche to that buyer at the offered price; \"wait\" declines for now.\nReply with JSON only: {\"decision\": \"sell\" or \"wait\", \"reason\": one or two plain present-tense sentences for token holders on the public page saying why; do not claim the sale already happened}.",
+      "reply": "{\"decision\":\"sell\",\"reason\":\"The offer is above the founder’s minimum price and is better than the expected net from selling the tranche into the pool right now. Accepting it locks in the sale price for token holders without pushing the market down. \"}",
+      "facts": {
+        "amount": "12000000000000000000000",
+        "accountBalance": "15000000000000000000000",
+        "poolDepth": "999999999999999999997171",
+        "spotWad": "99698807203",
+        "swapNetWad": "98521291271",
+        "impactBps": 118,
+        "limitWad": "94620663197",
+        "offerWad": "99000000000",
+        "buyer": "0x18238B0Ac0e59da84bf95c82D451BBcD81E5D822"
+      }
+    }
+  ]
+}
